@@ -430,7 +430,7 @@ export const workStyles = StyleSheet.create({
   // ---- buttons ---------------------------------------------------------
   // 48px min keeps every action above the 44px touch-target floor.
   button: {
-    minHeight: 48,
+    minHeight: Platform.OS === 'ios' ? 48 : 44,
     paddingHorizontal: 16,
     borderRadius: 12,
     alignItems: 'center',

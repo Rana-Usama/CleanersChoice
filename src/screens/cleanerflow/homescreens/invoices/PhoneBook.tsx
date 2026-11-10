@@ -17,6 +17,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import HeaderBack from '../../../../components/HeaderBack';
+import {useBottomSafePadding} from '../../../../hooks/useBottomSafePadding';
 import CustomerCard from '../../../../components/CustomerCard';
 import {useAppAlert} from '../../../../components/AlertProvider';
 import {Colors, Fonts} from '../../../../constants/Themes';
@@ -30,6 +31,7 @@ import {
 import {showToast} from '../../../../utils/ToastMessage';
 
 const PhoneBook = ({navigation}: any) => {
+  const {bottomInset} = useBottomSafePadding();
   const {showAlert} = useAppAlert();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -171,7 +173,7 @@ const PhoneBook = ({navigation}: any) => {
       <FlatList
         data={filtered}
         keyExtractor={item => item.id || item.matchKey}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, {paddingBottom: 100 + bottomInset}]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -267,7 +269,7 @@ const PhoneBook = ({navigation}: any) => {
       />
 
       {/* FAB */}
-      <View style={styles.fabWrapper}>
+      <View style={[styles.fabWrapper, {bottom: RFPercentage(3) + bottomInset}]}>
         <TouchableOpacity
           activeOpacity={0.8}
           style={styles.fab}

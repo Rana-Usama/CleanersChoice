@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../hooks/useBottomSafePadding';
 import {Colors, Fonts} from '../constants/Themes';
 import Feather from 'react-native-vector-icons/Feather';
 import GradientButton from './GradientButton';
@@ -44,6 +45,9 @@ const CONSENT_LINE =
   'By tapping “I Agree,” you confirm that you have read, understood, and agree to these terms.';
 
 const CleanerTermsSheet: React.FC<Props> = ({visible, onClose}) => {
+  const {paddingBottom: sheetPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(3) : RFPercentage(1.5),
+  );
   const translateY = useRef(new Animated.Value(SHEET_MAX_HEIGHT)).current;
 
   useEffect(() => {
@@ -74,7 +78,7 @@ const CleanerTermsSheet: React.FC<Props> = ({visible, onClose}) => {
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
 
-        <Animated.View style={[styles.sheet, {transform: [{translateY}]}]}>
+        <Animated.View style={[styles.sheet, {paddingBottom: sheetPaddingBottom, transform: [{translateY}]}]}>
           {/* <View style={styles.handleWrap}>
             <View style={styles.handle} />
           </View> */}

@@ -34,9 +34,13 @@ import {
 } from '../../../../services/invoiceService';
 import {useSoftInputAdjustNothing} from '../../../../hooks/useSoftInputMode';
 import CustomerPickerSheet from '../../../../components/CustomerPickerSheet';
+import {useBottomSafePadding} from '../../../../hooks/useBottomSafePadding';
 import {Customer} from '../../../../types/customer';
 
 const InvoiceForm = ({route, navigation}: any) => {
+  const {bottomInset, paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2),
+  );
   const item = route.params?.item || null;
   const isManualMode = !item;
   const [loading, setLoading] = useState(!isManualMode);
@@ -279,6 +283,7 @@ const InvoiceForm = ({route, navigation}: any) => {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
+          {paddingBottom: RFPercentage(12) + bottomInset},
           keyboardHeight > 0 && {
             paddingBottom: keyboardHeight + RFPercentage(12),
           },
@@ -687,7 +692,7 @@ const InvoiceForm = ({route, navigation}: any) => {
           onAddNew={() => navigation.navigate('CustomerForm', {customer: null})}
         />
         {/* Bottom Action */}
-        <View style={styles.actionBar}>
+        <View style={[styles.actionBar, {paddingBottom: footerPaddingBottom}]}>
             <GradientButton
               title="Preview Invoice"
               onPress={handlePreview}

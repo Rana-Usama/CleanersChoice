@@ -14,6 +14,7 @@ import {
   TextInput,
 } from 'react-native';
 import React, {useState, useEffect, useRef} from 'react';
+import {useBottomSafePadding} from '../../../hooks/useBottomSafePadding';
 import {RFPercentage} from 'react-native-responsive-fontsize';
 import {Colors, Fonts, Icons} from '../../../constants/Themes';
 import HeaderBack from '../../../components/HeaderBack';
@@ -137,6 +138,9 @@ const getRoundedMinDate = () => {
 };
 
 const PostJob = ({route}: any) => {
+  const {bottomInset, paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2),
+  );
   const {jobId, repost, adminPost} = route.params || {};
 
   const navigation = useNavigation<any>();
@@ -574,6 +578,7 @@ const PostJob = ({route}: any) => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContainer,
+          {paddingBottom: RFPercentage(12) + bottomInset},
           keyboardHeight > 0 && {
             paddingBottom: keyboardHeight + RFPercentage(12),
           },
@@ -1108,7 +1113,7 @@ const PostJob = ({route}: any) => {
       </ScrollView>
 
       {/* Fixed bottom action bar */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, {paddingBottom: footerPaddingBottom}]}>
           {step === 1 ? (
             <GradientButton
               title="Continue"

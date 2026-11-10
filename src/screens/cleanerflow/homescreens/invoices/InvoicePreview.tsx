@@ -10,6 +10,7 @@ import {
   StatusBar,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../../../../hooks/useBottomSafePadding';
 import {Colors, Fonts} from '../../../../constants/Themes';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
@@ -42,6 +43,9 @@ import {useWorkSessions} from '../../../../components/work/WorkSessionProvider';
 import {canStartWork} from '../../../../utils/workSessionFlow';
 
 const InvoicePreview = ({route, navigation}: any) => {
+  const {bottomInset, paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2),
+  );
   const work = useWorkSessions();
   const restricted = work.user?.role === 'Cleaner' && !canStartWork(work.user, work.now);
   const {
@@ -319,7 +323,7 @@ const InvoicePreview = ({route, navigation}: any) => {
       </LinearGradient>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, {paddingBottom: RFPercentage(14) + bottomInset}]}
         showsVerticalScrollIndicator={false}>
         {/* Invoice Document */}
         <View style={styles.invoiceDocument}>
@@ -487,7 +491,7 @@ const InvoicePreview = ({route, navigation}: any) => {
 
       {/* Bottom Actions */}
       {!viewOnly && (
-        <View style={styles.actionBar}>
+        <View style={[styles.actionBar, {paddingBottom: footerPaddingBottom}]}>
           <TouchableOpacity
             style={styles.editButton}
             onPress={() => navigation.goBack()}
@@ -506,7 +510,7 @@ const InvoicePreview = ({route, navigation}: any) => {
 
       {/* Download Action for viewOnly */}
       {viewOnly && (
-        <View style={styles.actionBar}>
+        <View style={[styles.actionBar, {paddingBottom: footerPaddingBottom}]}>
           {canManagePayment && paymentInvoice && !isPaid ? (
             <GradientButton
               title={'Mark as Paid'}

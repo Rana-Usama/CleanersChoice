@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../../../hooks/useBottomSafePadding';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors, Fonts} from '../../../constants/Themes';
@@ -92,6 +93,9 @@ const SectionCard: React.FC<{section: InstructionSection}> = ({section}) => (
 );
 
 const CleanerInstructions = ({navigation}: any) => {
+  const {paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(3.4) : RFPercentage(1.8),
+  );
   const [saving, setSaving] = useState(false);
   const [agreed, setAgreed] = useState(false);
 
@@ -160,7 +164,7 @@ const CleanerInstructions = ({navigation}: any) => {
         ))}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, {paddingBottom: footerPaddingBottom}]}>
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => setAgreed(prev => !prev)}

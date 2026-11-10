@@ -51,6 +51,7 @@ import CompleteBusinessInfo from '../screens/cleanerflow/intro/CompleteBusinessI
 import AdminDashboard from '../screens/adminflow/AdminDashboard';
 import AdminActiveJobs from '../screens/adminflow/AdminActiveJobs';
 import AdminCleanerServices from '../screens/adminflow/AdminCleanerServices';
+import AdminReports from '../screens/adminflow/AdminReports';
 import {Customer} from '../types/customer';
 import {navigationRef} from '../utils/navigationRef';
 import {flushPendingNotification} from '../utils/notificationNavigation';
@@ -133,6 +134,7 @@ export type RootStackParamList = {
   AdminCleanerServices:
     | {initialFilter?: 'all' | 'active' | 'overdue' | 'expired'}
     | undefined;
+  AdminReports: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -326,16 +328,24 @@ const StackNavigator: React.FC = () => {
             options={{animation: 'fade', gestureEnabled: false}}
           />
 
-          {/* ----------------- Admin Flow ---------------- */}
-          <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
-          <Stack.Screen name="AdminActiveJobs" component={AdminActiveJobs} />
-          <Stack.Screen
-            name="AdminCleanerServices"
-            component={AdminCleanerServices}
-          />
-        </Stack.Navigator>
-      )}
-    </NavigationContainer>
+            {/* ----------------- Admin Flow ---------------- */}
+            {/*
+              Registered unconditionally so app-launch routing stays simple.
+              Access is gated by the admin-only entry points (Dashboard CTA and
+              Settings row), and each screen re-checks `Users.admin` via
+              useIsAdmin() before rendering anything.
+            */}
+            <Stack.Screen name="AdminDashboard" component={AdminDashboard} />
+            <Stack.Screen name="AdminActiveJobs" component={AdminActiveJobs} />
+            <Stack.Screen
+              name="AdminCleanerServices"
+              component={AdminCleanerServices}
+            />
+            <Stack.Screen name="AdminReports" component={AdminReports} />
+          </Stack.Navigator>
+        )}
+      </NavigationContainer>
+    // </SafeAreaProvider>
   );
 };
 

@@ -21,6 +21,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import {Customer} from '../types/customer';
 import {filterCustomers, getCustomers} from '../services/customerService';
 import {getAvatarInitials} from '../utils/avatarInitials';
+import {useBottomSafePadding} from '../hooks/useBottomSafePadding';
 
 interface Props {
   visible: boolean;
@@ -42,6 +43,11 @@ const CustomerPickerSheet: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
+  // Modal is a Dialog window that is also edge-to-edge on Android 15+, so the
+  // "Add new customer" CTA must clear the system nav bar explicitly.
+  const {paddingBottom: sheetPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(3) : RFPercentage(1.5),
+  );
 
   const fetch = useCallback(async () => {
     setLoading(true);
@@ -99,7 +105,7 @@ const CustomerPickerSheet: React.FC<Props> = ({
         <Animated.View
           style={[
             styles.sheet,
-            {transform: [{translateY}]},
+            {paddingBottom: sheetPaddingBottom, transform: [{translateY}]},
           ]}>
           {/* Grab handle */}
           <View style={styles.handleWrap}>

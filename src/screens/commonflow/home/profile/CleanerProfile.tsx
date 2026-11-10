@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import React, {useState, useCallback, useEffect} from 'react';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../../../../hooks/useBottomSafePadding';
 import {Colors, Fonts, IMAGES, Icons} from '../../../../constants/Themes';
 import HeaderBack from '../../../../components/HeaderBack';
 import GradientButton from '../../../../components/GradientButton';
@@ -33,6 +34,9 @@ import {isCleanerVisibleToCustomers} from '../../../../utils/cleanerVisibility';
 const SERVER_URL = 'https://cleaners-choice-server.vercel.app';
 
 const CleanerProfile = ({route, navigation}: any) => {
+  const {bottomInset, paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2),
+  );
   const {cleanerId, jobId} = route.params;
   const [profile, setProfile] = useState<any>(null);
   const [serviceData, setServiceData] = useState<any>(null);
@@ -534,12 +538,12 @@ const CleanerProfile = ({route, navigation}: any) => {
         )}
 
         {/* Spacer for button */}
-        <View style={{height: RFPercentage(12)}} />
+        <View style={{height: RFPercentage(12) + bottomInset}} />
       </ScrollView>
 
       {/* Confirm Button - only show when viewing from job context */}
       {isCleanerProfile && jobId && !isAlreadyConfirmed && isApplicant && (
-        <View style={styles.confirmBar}>
+        <View style={[styles.confirmBar, {paddingBottom: footerPaddingBottom}]}>
           <GradientButton
             title="Confirm Cleaner"
             onPress={handleConfirm}
@@ -552,7 +556,7 @@ const CleanerProfile = ({route, navigation}: any) => {
       )}
 
       {isCleanerProfile && jobId && isAlreadyConfirmed && (
-        <View style={styles.confirmBar}>
+        <View style={[styles.confirmBar, {paddingBottom: footerPaddingBottom}]}>
           <View style={styles.confirmedState}>
             <MaterialCommunityIcons
               name="check-circle"
@@ -571,7 +575,7 @@ const CleanerProfile = ({route, navigation}: any) => {
         conditions of those two blocks.
       */}
       {canAdminChat && !showsJobBar && (
-        <View style={styles.confirmBar}>
+        <View style={[styles.confirmBar, {paddingBottom: footerPaddingBottom}]}>
           <GradientButton
             title={`Message ${isCleanerProfile ? 'Cleaner' : 'User'}`}
             onPress={openChat}

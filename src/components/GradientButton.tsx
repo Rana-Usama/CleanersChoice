@@ -49,7 +49,7 @@ export default GradientButton;
 
 const styles = StyleSheet.create({
   nextButton: {
-    minHeight: RFPercentage(6.5),
+    height: RFPercentage(6.5),
     borderRadius: RFPercentage(100),
     alignItems: 'center',
     justifyContent: 'center',

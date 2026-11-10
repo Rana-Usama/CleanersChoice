@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../../../../hooks/useBottomSafePadding';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -43,6 +44,9 @@ const EMPTY_FORM: CustomerFormData = {
 };
 
 const CustomerForm = ({route, navigation}: any) => {
+  const {bottomInset, paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2),
+  );
   const existing: Customer | null = route.params?.customer || null;
   const isEdit = !!existing?.id;
   const {showAlert} = useAppAlert();
@@ -218,6 +222,7 @@ const CustomerForm = ({route, navigation}: any) => {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
+          {paddingBottom: RFPercentage(12) + bottomInset},
           keyboardHeight > 0 && {
             paddingBottom: keyboardHeight + RFPercentage(12),
           },
@@ -330,7 +335,7 @@ const CustomerForm = ({route, navigation}: any) => {
       </ScrollView>
 
       {/* Action bar */}
-      <View style={styles.actionBar}>
+      <View style={[styles.actionBar, {paddingBottom: footerPaddingBottom}]}>
         <GradientButton
           title={isEdit ? 'Save Changes' : 'Add Contact'}
           onPress={handleSave}

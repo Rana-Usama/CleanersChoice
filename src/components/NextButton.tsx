@@ -4,6 +4,7 @@ import {
   View,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import React from 'react';
 import {Fonts, Colors} from '../constants/Themes';
@@ -42,7 +43,7 @@ export default NextButton;
 
 const styles = StyleSheet.create({
   nextButton: {
-    minHeight: RFPercentage(5.8),
+    minHeight: Platform.OS === 'ios' ? RFPercentage(5.8) : RFPercentage(5.4),
     paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: RFPercentage(5),

@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../hooks/useBottomSafePadding';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors, Fonts} from '../constants/Themes';
@@ -26,6 +27,9 @@ const SCREEN_HEIGHT = Dimensions.get('window').height;
 const SHEET_HEIGHT = Math.min(SCREEN_HEIGHT * 0.42, RFPercentage(42));
 
 const GalleryPermissionSheet: React.FC<Props> = ({visible, onClose}) => {
+  const {paddingBottom: sheetPaddingBottom} = useBottomSafePadding(
+    RFPercentage(5),
+  );
   const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
 
   useEffect(() => {
@@ -61,7 +65,7 @@ const GalleryPermissionSheet: React.FC<Props> = ({visible, onClose}) => {
           <View style={styles.backdrop} />
         </TouchableWithoutFeedback>
 
-        <Animated.View style={[styles.sheet, {transform: [{translateY}]}]}>
+        <Animated.View style={[styles.sheet, {paddingBottom: sheetPaddingBottom, transform: [{translateY}]}]}>
           <View style={styles.handleWrap}>
             <View style={styles.handle} />
           </View>

@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {RFPercentage} from 'react-native-responsive-fontsize';
+import {useBottomSafePadding} from '../hooks/useBottomSafePadding';
 import {Colors, Fonts} from '../constants/Themes';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -43,6 +44,9 @@ const MarkAsPaidSheet: React.FC<Props> = ({
   onClose,
   onConfirm,
 }) => {
+  const {paddingBottom: sheetPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(3) : RFPercentage(1.5),
+  );
   const [paidAt, setPaidAt] = useState<Date>(new Date());
   const [method, setMethod] = useState<string>('');
   const [customMethod, setCustomMethod] = useState<string>('');
@@ -88,7 +92,7 @@ const MarkAsPaidSheet: React.FC<Props> = ({
         </TouchableWithoutFeedback>
 
         <Animated.View
-          style={[styles.sheet, {transform: [{translateY}]}]}>
+          style={[styles.sheet, {paddingBottom: sheetPaddingBottom, transform: [{translateY}]}]}>
           <View style={styles.handleWrap}>
             <View style={styles.handle} />
           </View>

@@ -14,6 +14,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import {KeyboardAwareScrollView} from 'react-native-keyboard-aware-scroll-view';
+import {useBottomSafePadding} from '../../../hooks/useBottomSafePadding';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {useDispatch} from 'react-redux';
@@ -71,6 +72,9 @@ const areaFromLegacyLocation = (location: any): ServiceArea | null => {
 };
 
 const CompleteBusinessInfo = ({navigation, route}: any) => {
+  const {paddingBottom: footerPaddingBottom} = useBottomSafePadding(
+    Platform.OS === 'ios' ? RFPercentage(4) : RFPercentage(2.4),
+  );
   const mode: Mode = route?.params?.mode === 'edit' ? 'edit' : 'gate';
   const isGate = mode === 'gate';
   const dispatch = useDispatch();
@@ -287,7 +291,7 @@ const CompleteBusinessInfo = ({navigation, route}: any) => {
         </KeyboardAwareScrollView>
       )}
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, {paddingBottom: footerPaddingBottom}]}>
         <GradientButton
           title={isGate ? 'Save & Continue' : 'Save Changes'}
           onPress={handleSave}
