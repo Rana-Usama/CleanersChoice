@@ -27,6 +27,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import Feather from 'react-native-vector-icons/Feather';
 import DeviceInfo from 'react-native-device-info';
 import moment from 'moment';
+import {clearAdminCache} from '../../../../services/adminService';
 
 const Settings = ({navigation}: any) => {
   const [modalVisible, setModalVisible] = useState(false);
@@ -54,12 +55,26 @@ const Settings = ({navigation}: any) => {
     try {
       const currentUser = auth().currentUser;
       if (currentUser) {
-        await firestore().collection('Users').doc(currentUser.uid).update({
-          fcmToken: deleteField(),
-        });
+        // Must run while still signed in (rules need the uid). Best-effort:
+        // an offline / failed write must not block the user from logging out.
+        try {
+          await firestore().collection('Users').doc(currentUser.uid).update({
+            fcmToken: deleteField(),
+          });
+        } catch {
+          // Ignored — continue logging out.
+        }
       }
       await AsyncStorage.multiRemove(['email', 'password', 'role']);
+      clearAdminCache();
       await AsyncStorage.setItem('logout', 'yes');
+      // End the Firebase session. Previously only local keys were cleared, so
+      // the auth session (and every live Firestore listener) survived logout.
+      // auth-state listeners (UnreadMessages, Messages, WorkSession) tear
+      // their subscriptions down on this.
+      if (auth().currentUser) {
+        await auth().signOut();
+      }
       showToast({
         type: 'success',
         title: 'Logged Out',
@@ -72,7 +87,12 @@ const Settings = ({navigation}: any) => {
           routes: [{name: 'SignIn'}],
         });
       }, 300);
-    } catch (error) {
+    } catch {
+      showToast({
+        type: 'error',
+        title: 'Logout failed',
+        message: 'Please try again.',
+      });
     } finally {
       setLoading(false);
     }
@@ -164,6 +184,7 @@ const Settings = ({navigation}: any) => {
       await user.delete();
       // Clear AsyncStorage
       await AsyncStorage.multiRemove(['email', 'password', 'role']);
+      clearAdminCache();
       if (subscriptionId) {
         await fetch(
           'https://cleaners-choice-server.vercel.app/api/cancel-subscription',

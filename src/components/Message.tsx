@@ -78,7 +78,7 @@ const Message = (props: props) => {
   );
 };
 
-export default Message;
+export default React.memo(Message);
 
 const styles = StyleSheet.create({
   container: {

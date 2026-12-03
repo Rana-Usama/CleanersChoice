@@ -4,50 +4,55 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  ScrollView,
   RefreshControl,
   StatusBar,
   ActivityIndicator,
   Animated,
   Platform,
 } from 'react-native';
-import React, {useState, useEffect, useCallback, useRef} from 'react';
+import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import firestore from '@react-native-firebase/firestore';
 import {RFPercentage} from 'react-native-responsive-fontsize';
 import HeaderBack from '../../../components/HeaderBack';
 import {Colors, Fonts, IMAGES} from '../../../constants/Themes';
 import Message from '../../../components/Message';
 import moment from 'moment';
-import {useFocusEffect} from '@react-navigation/native';
 import auth from '@react-native-firebase/auth';
 import NotFound from '../../../components/NotFound';
 import {useExitAppOnBack} from '../../../utils/ExitApp';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import {ChatListItem, useChatList} from '../../../hooks/useChatList';
+
+// Time Format — tolerant of non-Timestamp values on legacy docs.
+const formatTimestamp = (timestamp: any) => {
+  const date =
+    typeof timestamp?.toDate === 'function' ? timestamp.toDate() : timestamp;
+  const time = moment(date);
+  if (!time.isValid()) return '';
+  const now = moment();
+  if (time.isSame(now, 'day')) {
+    return time.format('h:mm A'); // Today
+  } else if (time.isSame(now.clone().subtract(1, 'day'), 'day')) {
+    return 'Yesterday';
+  } else {
+    return time.format('DD/MM/YYYY'); // Older
+  }
+};
 
 const Messages = ({navigation}: any) => {
-  const [chats, setChats] = useState<
-    {
-      id: any;
-      name: any;
-      image: any;
-      lastMessage: any;
-      lastMessageTimestamp: any;
-      receiverId: any;
-      fcmToken: any;
-    }[]
-  >([]);
-
   useExitAppOnBack();
 
-  const [loading2, setLoading2] = useState(false);
   const [all, setAll] = useState(true);
   const [unread, setUnread] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [userId, setUserId] = useState<string | null>(
+    auth().currentUser?.uid ?? null,
+  );
   const [senderName, setSenderName] = useState('');
   const scaleAnim = useRef(new Animated.Value(0)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  const {chats, profiles, loading, refreshing, error, refresh, unreadCount} =
+    useChatList(userId);
 
   // Animation for filter toggle
   useEffect(() => {
@@ -74,133 +79,19 @@ const Messages = ({navigation}: any) => {
     setUnread(true);
   };
 
-  useEffect(() => {
-    setLoading2(true);
-    setTimeout(() => {
-      setLoading2(false);
-    }, 2000);
-  }, []);
-
-  // Fetch chats
-  const fetchChats = async () => {
-    if (!userId) return; // 🛑 guard
-
-    try {
-      const snapshot = await firestore()
-        .collection('Chats')
-        .where('participants', 'array-contains', userId)
-        .orderBy('lastMessageTimestamp', 'desc')
-        .get();
-
-      const allChats = await Promise.all(
-        snapshot.docs.map(async doc => await getChatData(doc)),
-      );
-
-      const filteredChats = unread
-        ? allChats.filter(
+  // Unread filter is client-side — no listener re-subscription on toggle.
+  const visibleChats = useMemo(
+    () =>
+      unread
+        ? chats.filter(
             chat =>
               chat.lastMessage?.unread === true &&
               chat.lastMessage?.senderId !== userId &&
               chat.lastMessage?.receiver === userId,
           )
-        : allChats;
-
-      setChats(filteredChats);
-    } catch (error) {
-      console.error('Error fetching chats:', error);
-    }
-  };
-
-  // On Refresh
-  const onRefresh = () => {
-    setRefreshing(true);
-    setLoading2(true);
-    fetchChats();
-    setTimeout(() => {
-      setRefreshing(false);
-      setLoading2(false);
-    }, 1500);
-  };
-
-  // Filter
-  useFocusEffect(
-    useCallback(() => {
-      if (!userId) return; // 🛑 important
-
-      const query = firestore()
-        .collection('Chats')
-        .where('participants', 'array-contains', userId)
-        .orderBy('lastMessageTimestamp', 'desc');
-
-      const unsubscribe = query.onSnapshot(async snapshot => {
-        try {
-          const allChats = await Promise.all(
-            snapshot.docs.map(async doc => await getChatData(doc)),
-          );
-
-          const filteredChats = unread
-            ? allChats.filter(
-                chat =>
-                  chat.lastMessage?.unread === true &&
-                  chat.lastMessage?.senderId !== userId &&
-                  chat.lastMessage?.receiver === userId,
-              )
-            : allChats;
-
-          setChats(filteredChats);
-        } catch (error) {
-          console.error('Error in snapshot:', error);
-        }
-      });
-
-      return () => unsubscribe();
-    }, [userId, unread]),
+        : chats,
+    [chats, unread, userId],
   );
-
-  // Chats Data
-  const getChatData = async (doc: any) => {
-    const chat = doc.data();
-    const otherUser = chat.participants.find((p: any) => p !== userId);
-    try {
-      const userDoc = await firestore()
-        .collection('Users')
-        .doc(otherUser)
-        .get();
-      const userData = userDoc.data();
-      return {
-        id: doc.id,
-        name: userData?.name || 'Unknown',
-        image: userData?.profile || null,
-        lastMessage: chat.lastMessage || '',
-        lastMessageTimestamp: chat.lastMessageTimestamp,
-        receiverId: userData?.uid,
-        fcmToken: userData?.fcmToken,
-      };
-    } catch (error) {
-      return {
-        id: doc.id,
-        name: 'Unknown',
-        image: null,
-        lastMessage: chat.lastMessage || '',
-        lastMessageTimestamp: chat.lastMessageTimestamp,
-        receiverId: '',
-        fcmToken: null,
-      };
-    }
-  };
-
-  // Time Format
-  const formatTimestamp = (timestamp: any) => {
-    const time = moment(timestamp.toDate());
-    const now = moment();
-    if (time.isSame(now, 'day')) {
-      return time.format('h:mm A'); // Today
-    } else if (time.isSame(now.clone().subtract(1, 'day'), 'day')) {
-      return 'Yesterday';
-    } else {
-      return time.format('DD/MM/YYYY'); // Older
-    }
-  };
 
   async function fetchCurrentUserName() {
     const user = auth().currentUser;
@@ -208,16 +99,14 @@ const Messages = ({navigation}: any) => {
       console.log('No user is signed in');
       return null;
     }
-    const userId = user.uid;
     try {
-      const userDoc = await firestore().collection('Users').doc(userId).get();
+      const userDoc = await firestore().collection('Users').doc(user.uid).get();
       if (userDoc.exists) {
         const userData = userDoc.data();
-        const userName = userData?.name || null;
-        setSenderName(userName);
+        setSenderName(userData?.name || '');
       }
-    } catch (error) {
-      console.log('Error fetching user data:', error);
+    } catch (err) {
+      console.log('Error fetching user data:', err);
       return null;
     }
   }
@@ -226,9 +115,148 @@ const Messages = ({navigation}: any) => {
     fetchCurrentUserName();
   }, []);
 
-  const unreadCount = chats.filter(
-    chat => chat.lastMessage?.unread && userId === chat.lastMessage?.receiver,
-  ).length;
+  const renderItem = useCallback(
+    ({item}: {item: ChatListItem}) => {
+      const profile = profiles[item.otherUserId];
+      // undefined = still loading, null = user doc missing
+      const name =
+        profile === undefined ? '' : profile?.name || 'Unknown';
+      const image = profile?.image || null;
+      const isUnread =
+        item.lastMessage?.unread && userId === item.lastMessage?.receiver;
+
+      return (
+        <View style={styles.rowWrapper}>
+          <Message
+            name={name}
+            unread={isUnread}
+            message={item.lastMessage?.text || 'No message yet'}
+            image={image}
+            noProfile={IMAGES.defaultPic}
+            time={
+              item.lastMessageTimestamp
+                ? formatTimestamp(item.lastMessageTimestamp)
+                : ''
+            }
+            onPress={() =>
+              navigation.navigate('Chat', {
+                chatId: item.lastMessage?.chatId || item.id,
+                senderId: userId,
+                senderName: senderName,
+                receiver: profile?.uid || item.otherUserId,
+                receiverName: name,
+                receiverProfile: image,
+                fcmToken: profile?.fcmToken,
+              })
+            }
+          />
+        </View>
+      );
+    },
+    [profiles, userId, senderName, navigation],
+  );
+
+  const listHeader = (
+    <>
+      {/* Filter Section */}
+      <View style={styles.filtersSection}>
+        <Text style={styles.sectionTitle}>Conversations</Text>
+        <Text style={styles.sectionSubtitle}>
+          Manage your messages and chats
+        </Text>
+
+        <View style={styles.filtersContainer}>
+          <Animated.View style={{transform: [{scale: scaleAnim}]}}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={toggle1}
+              style={[styles.filterButton, all && styles.filterButtonActive]}>
+              <LinearGradient
+                colors={
+                  all
+                    ? [Colors.gradient1, Colors.gradient2]
+                    : [Colors.white, Colors.lavenderFilterBg]
+                }
+                style={styles.filterGradient}>
+                <Text
+                  style={[
+                    styles.filterButtonText,
+                    all && styles.filterButtonTextActive,
+                  ]}>
+                  All Messages
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animated.View>
+
+          <Animated.View style={{transform: [{scale: scaleAnim}]}}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={toggle2}
+              style={[styles.filterButton, unread && styles.filterButtonActive]}>
+              <LinearGradient
+                colors={
+                  unread
+                    ? [Colors.gradient1, Colors.gradient2]
+                    : [Colors.white, Colors.lavenderFilterBg]
+                }
+                style={styles.filterGradient}>
+                <Text
+                  style={[
+                    styles.filterButtonText,
+                    unread && styles.filterButtonTextActive,
+                  ]}>
+                  Unread Only
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+
+        {/* Active Filter Info */}
+        <View style={styles.activeFilterCard}>
+          <View style={styles.activeFilterContent}>
+            <MaterialIcons name="info" size={20} color={Colors.gradient1} />
+            <Text style={styles.activeFilterText}>
+              {unread
+                ? `Showing ${unreadCount} unread conversation${
+                    unreadCount !== 1 ? 's' : ''
+                  }`
+                : `Showing all conversations (${chats.length})`}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Messages Section header */}
+      <View style={styles.messagesSection}>
+        <View style={styles.messagesHeader}>
+          <Text style={styles.messagesTitle}>
+            {unread ? 'Unread Messages' : 'All Conversations'}
+          </Text>
+        </View>
+      </View>
+    </>
+  );
+
+  const listEmpty = loading ? (
+    <View style={styles.loadingContainer}>
+      <ActivityIndicator size="large" color={Colors.gradient1} />
+      <Text style={styles.loadingText}>Loading messages...</Text>
+    </View>
+  ) : (
+    <View style={styles.noMessagesContainer}>
+      <NotFound
+        text={
+          error
+            ? "Couldn't load conversations\nPull down to try again"
+            : unread
+            ? 'No unread messages\nStart a new conversation'
+            : 'No conversations yet\nStart chatting with clients'
+        }
+      />
+    </View>
+  );
 
   return (
     <View style={styles.safeArea}>
@@ -258,160 +286,28 @@ const Messages = ({navigation}: any) => {
         )}
       </LinearGradient>
 
-      <ScrollView
+      {/* Virtualized list — only on-screen rows are mounted. */}
+      <FlatList
+        data={visibleChats}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        extraData={profiles}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={onRefresh}
+            onRefresh={refresh}
             tintColor={Colors.gradient1}
           />
         }
         contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}>
-        {/* Filter Section */}
-        <View style={styles.filtersSection}>
-          <Text style={styles.sectionTitle}>Conversations</Text>
-          <Text style={styles.sectionSubtitle}>
-            Manage your messages and chats
-          </Text>
-
-          <View style={styles.filtersContainer}>
-            <Animated.View style={{transform: [{scale: scaleAnim}]}}>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={toggle1}
-                style={[styles.filterButton, all && styles.filterButtonActive]}>
-                <LinearGradient
-                  colors={
-                    all
-                      ? [Colors.gradient1, Colors.gradient2]
-                      : [Colors.white, Colors.lavenderFilterBg]
-                  }
-                  style={styles.filterGradient}>
-                  <Text
-                    style={[
-                      styles.filterButtonText,
-                      all && styles.filterButtonTextActive,
-                    ]}>
-                    All Messages
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </Animated.View>
-
-            <Animated.View style={{transform: [{scale: scaleAnim}]}}>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={toggle2}
-                style={[
-                  styles.filterButton,
-                  unread && styles.filterButtonActive,
-                ]}>
-                <LinearGradient
-                  colors={
-                    unread
-                      ? [Colors.gradient1, Colors.gradient2]
-                      : [Colors.white, Colors.lavenderFilterBg]
-                  }
-                  style={styles.filterGradient}>
-                  <Text
-                    style={[
-                      styles.filterButtonText,
-                      unread && styles.filterButtonTextActive,
-                    ]}>
-                    Unread Only
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </Animated.View>
-          </View>
-
-          {/* Active Filter Info */}
-          <View style={styles.activeFilterCard}>
-            <View style={styles.activeFilterContent}>
-              <MaterialIcons name="info" size={20} color={Colors.gradient1} />
-              <Text style={styles.activeFilterText}>
-                {unread
-                  ? `Showing ${unreadCount} unread conversation${
-                      unreadCount !== 1 ? 's' : ''
-                    }`
-                  : `Showing all conversations (${chats.length})`}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Messages Section */}
-        <View style={styles.messagesSection}>
-          <View style={styles.messagesHeader}>
-            <Text style={styles.messagesTitle}>
-              {unread ? 'Unread Messages' : 'All Conversations'}
-            </Text>
-          </View>
-
-          {loading2 ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={Colors.gradient1} />
-              <Text style={styles.loadingText}>Loading messages...</Text>
-            </View>
-          ) : chats.length === 0 ? (
-            <View style={styles.noMessagesContainer}>
-              <NotFound
-                // icon="chatbubble-outline"
-                text={
-                  unread
-                    ? 'No unread messages\nStart a new conversation'
-                    : 'No conversations yet\nStart chatting with clients'
-                }
-              />
-            </View>
-          ) : (
-            <View style={styles.messagesList}>
-              <FlatList
-                scrollEnabled={false}
-                data={chats}
-                keyExtractor={item => item.id}
-                renderItem={({item}) => {
-                  const isUnread =
-                    item.lastMessage?.unread &&
-                    userId === item.lastMessage?.receiver;
-
-                  return (
-                    <Message
-                      name={item.name}
-                      unread={isUnread}
-                      message={item.lastMessage?.text || 'No message yet'}
-                      image={item.image}
-                      noProfile={IMAGES.defaultPic}
-                      time={
-                        item.lastMessageTimestamp
-                          ? formatTimestamp(item.lastMessageTimestamp)
-                          : ''
-                      }
-                      onPress={() =>
-                        navigation.navigate('Chat', {
-                          chatId: item.lastMessage?.chatId,
-                          senderId: userId,
-                          senderName: senderName,
-                          receiver: item.receiverId,
-                          receiverName: item.name,
-                          receiverProfile: item.image,
-                          fcmToken: item?.fcmToken,
-                        })
-                      }
-                      // customStyle={[
-                      //   styles.messageCard,
-                      //   isUnread && styles.unreadMessageCard,
-                      // ]}
-                    />
-                  );
-                }}
-                contentContainerStyle={styles.messagesListContent}
-              />
-            </View>
-          )}
-        </View>
-      </ScrollView>
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+      />
     </View>
   );
 };
@@ -604,6 +500,9 @@ const styles = StyleSheet.create({
   },
   messagesList: {
     marginTop: 8,
+  },
+  rowWrapper: {
+    paddingHorizontal: 20,
   },
   messagesListContent: {
     paddingBottom: 16,

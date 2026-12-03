@@ -27,6 +27,72 @@ import {countOpenReports} from './reportService';
 /** Firestore caps `in` queries at 30 values. */
 const IN_QUERY_LIMIT = 30;
 
+/* ------------------------------------------------------------------ *
+ * Short-lived shared cache
+ *
+ * The hub and the list screens all refetched on EVERY focus, and the hub
+ * downloads the full CleanerServices list (+ Users join) just for two tiles —
+ * so hub -> Cleaner Services -> profile -> back meant the same platform-wide
+ * download two or three times in a few seconds. Now: one in-flight request is
+ * shared, results are reused for ADMIN_CACHE_TTL_MS, and pull-to-refresh
+ * passes `force` to bypass it.
+ * ------------------------------------------------------------------ */
+
+const ADMIN_CACHE_TTL_MS = 60 * 1000;
+
+interface CacheEntry<T> {
+  data?: T;
+  fetchedAt: number;
+  inflight?: Promise<T>;
+}
+
+const createCache = <T>(loader: () => Promise<T>) => {
+  const entry: CacheEntry<T> = {fetchedAt: 0};
+
+  const load = (options: {force?: boolean} = {}): Promise<T> => {
+    const fresh =
+      entry.data !== undefined && Date.now() - entry.fetchedAt < ADMIN_CACHE_TTL_MS;
+    if (!options.force && fresh) return Promise.resolve(entry.data as T);
+    // Share an in-flight request — unless forcing, in which case a request that
+    // started before the user's pull may already be stale.
+    if (entry.inflight && !options.force) return entry.inflight;
+
+    const request = loader()
+      .then(data => {
+        // Only the latest request may write, so a slow older one can't
+        // overwrite newer data.
+        if (entry.inflight === request) {
+          entry.data = data;
+          entry.fetchedAt = Date.now();
+        }
+        return data;
+      })
+      .finally(() => {
+        if (entry.inflight === request) entry.inflight = undefined;
+      });
+    entry.inflight = request;
+    return request;
+  };
+
+  return {
+    load,
+    /** Last good value, for an instant first render. */
+    peek: (): T | undefined => entry.data,
+    /** Apply a local change (e.g. after a delete) without refetching. */
+    update: (fn: (current: T) => T) => {
+      if (entry.data !== undefined) entry.data = fn(entry.data);
+    },
+    invalidate: () => {
+      entry.fetchedAt = 0;
+    },
+    clear: () => {
+      entry.data = undefined;
+      entry.fetchedAt = 0;
+      entry.inflight = undefined;
+    },
+  };
+};
+
 /** Read and mutate against fresh data, including status changes since listing. */
 export const manageActiveAdminJob = async (
   id: string,
@@ -36,7 +102,7 @@ export const manageActiveAdminJob = async (
   const user = auth().currentUser;
   if (!user) throw new Error('Please sign in again.');
   const db = firestore();
-  return db.runTransaction(async transaction => {
+  const result = await db.runTransaction(async transaction => {
     const admin = await transaction.get(db.collection('Users').doc(user.uid));
     const ref = db.collection('Jobs').doc(id);
     const snapshot = await transaction.get(ref);
@@ -62,6 +128,12 @@ export const manageActiveAdminJob = async (
     }
     return {id: snapshot.id, ...job} as AdminJob;
   });
+  if (action === 'delete') {
+    activeJobsCache.update(jobs => jobs.filter(item => item.id !== id));
+  } else if (action === 'update') {
+    activeJobsCache.invalidate();
+  }
+  return result;
 };
 
 const chunk = <T>(items: T[], size: number): T[][] => {
@@ -97,7 +169,7 @@ const byNewestFirst = (a: any, b: any) =>
  * point of the admin view. Completed / cancelled / expired / unconfirmed jobs
  * are excluded at the query level.
  */
-export const fetchActiveJobs = async (): Promise<AdminJob[]> => {
+const loadActiveJobs = async (): Promise<AdminJob[]> => {
   const snapshot = await firestore()
     .collection('Jobs')
     .where('status', '==', 'active')
@@ -111,6 +183,12 @@ export const fetchActiveJobs = async (): Promise<AdminJob[]> => {
   return jobs.sort(byNewestFirst);
 };
 
+const activeJobsCache = createCache(loadActiveJobs);
+
+export const fetchActiveJobs = (options?: {force?: boolean}) =>
+  activeJobsCache.load(options);
+export const peekActiveJobs = () => activeJobsCache.peek();
+
 /* ------------------------------------------------------------------ *
  * Cleaner services (+ subscription join)
  * ------------------------------------------------------------------ */
@@ -123,7 +201,7 @@ export const fetchActiveJobs = async (): Promise<AdminJob[]> => {
  * the join is a document-id lookup against `Users`. Batched 30 at a time via
  * `documentId() in [...]` rather than one read per row.
  */
-export const fetchCleanerServices = async (): Promise<AdminCleanerService[]> => {
+const loadCleanerServices = async (): Promise<AdminCleanerService[]> => {
   const snapshot = await firestore().collection('CleanerServices').get();
 
   if (snapshot.empty) return [];
@@ -184,6 +262,18 @@ export const fetchCleanerServices = async (): Promise<AdminCleanerService[]> => 
       };
     })
     .sort(byNewestFirst);
+};
+
+const cleanerServicesCache = createCache(loadCleanerServices);
+
+export const fetchCleanerServices = (options?: {force?: boolean}) =>
+  cleanerServicesCache.load(options);
+export const peekCleanerServices = () => cleanerServicesCache.peek();
+
+/** Drop all admin data — call on sign-out so another account never sees it. */
+export const clearAdminCache = () => {
+  activeJobsCache.clear();
+  cleanerServicesCache.clear();
 };
 
 /* ------------------------------------------------------------------ *

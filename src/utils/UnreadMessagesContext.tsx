@@ -24,7 +24,11 @@ export const UnreadMessagesProvider = ({children}: any) => {
     const unsubscribe = firestore()
       .collection('Chats')
       .where('participants', 'array-contains', userId)
-      .onSnapshot(async snapshot => {
+      .onSnapshot(
+        snapshot => {
+        // RNFirebase can emit a null snapshot when the listener errors
+        // (e.g. permission-denied during sign-out) — never assume it's set.
+        if (!snapshot) return;
         let count = 0;
         snapshot.forEach(doc => {
           const data = doc.data();
@@ -38,7 +42,10 @@ export const UnreadMessagesProvider = ({children}: any) => {
           }
         });
         setUnreadCount(count);
-      });
+        },
+        // Error callback required: without it RNFirebase passes a null snapshot.
+        () => {},
+      );
 
     return () => unsubscribe();
   }, [userId]);

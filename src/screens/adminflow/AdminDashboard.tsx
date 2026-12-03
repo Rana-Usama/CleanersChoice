@@ -39,11 +39,13 @@ const AdminDashboard = ({navigation}: any) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadStats = useCallback(async () => {
+  const loadStats = useCallback(async (force = false) => {
     try {
       // The services list is needed for the subscription splits anyway, so it
       // doubles as the source for those two tiles — no second Users read.
-      const services = await fetchCleanerServices();
+      // Served from the shared admin cache (60s), which the Cleaner Services
+      // screen reuses, so opening it right after the hub costs no download.
+      const services = await fetchCleanerServices({force});
       const next = await fetchAdminStats(services);
       setStats(next);
     } catch (error) {
@@ -61,7 +63,7 @@ const AdminDashboard = ({navigation}: any) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadStats();
+    await loadStats(true);
     setRefreshing(false);
   };
 

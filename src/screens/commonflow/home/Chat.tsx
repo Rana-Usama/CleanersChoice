@@ -45,8 +45,14 @@ import ChatDaySeparator from '../../../components/chat/ChatDaySeparator';
 import {formatTime, formatFileSize} from '../../../components/chat/chatStyles';
 import {getAvatarInitials} from '../../../utils/avatarInitials';
 
+/** Messages per page. The listener's limit grows by this on "load earlier". */
+const MESSAGE_PAGE_SIZE = 50;
+
 const Chat = ({navigation, route}: any) => {
   const [messages, setMessages] = useState<IMessage[]>([]);
+  const [messageLimit, setMessageLimit] = useState(MESSAGE_PAGE_SIZE);
+  const [hasEarlier, setHasEarlier] = useState(false);
+  const [isLoadingEarlier, setIsLoadingEarlier] = useState(false);
   const {showAlert} = useAppAlert();
 
   const {
@@ -149,18 +155,34 @@ const Chat = ({navigation, route}: any) => {
     return () => unsubscribe();
   }, [resolvedReceiverId, receiver]);
 
-  // Fetch chats
+  // Reset paging when switching to a different conversation.
+  useEffect(() => {
+    setMessageLimit(MESSAGE_PAGE_SIZE);
+    setHasEarlier(false);
+    setIsLoadingEarlier(false);
+  }, [chatId]);
+
+  // Fetch messages — newest `messageLimit` only. Loading earlier grows the
+  // limit; already-seen docs come back from the local cache, so only the new
+  // page is read from the server, and the thread stays realtime.
   useEffect(() => {
     const unsubscribe = firestore()
       .collection('Chats')
       .doc(chatId)
       .collection('Messages')
       .orderBy('timestamp', 'desc')
+      .limit(messageLimit)
       .onSnapshot(
         snapshot => {
         // RNFirebase calls onNext with a null snapshot if the listener errors
         // without an error callback — never assume it's populated.
         if (!snapshot) return;
+        // A cache-only snapshot after growing the limit may hold just the old
+        // page — don't conclude "no more history" until the server answers.
+        if (!snapshot.metadata.fromCache) {
+          setHasEarlier(snapshot.size >= messageLimit);
+          setIsLoadingEarlier(false);
+        }
         const newMessages = snapshot.docs.map(doc => {
           const data = doc.data();
           const msg: any = {
@@ -185,11 +207,18 @@ const Chat = ({navigation, route}: any) => {
           // e.g. permission-denied on a brand-new chat whose parent doc
           // doesn't exist yet. Log and keep the screen usable.
           console.log('[Chat] messages listener failed:', chatId, error);
+          setIsLoadingEarlier(false);
         },
       );
 
     return () => unsubscribe();
-  }, [chatId]);
+  }, [chatId, messageLimit]);
+
+  const handleLoadEarlier = useCallback(() => {
+    if (isLoadingEarlier || !hasEarlier) return;
+    setIsLoadingEarlier(true);
+    setMessageLimit(limit => limit + MESSAGE_PAGE_SIZE);
+  }, [isLoadingEarlier, hasEarlier]);
 
   const sanitizeFileName = (name: string): string => {
     return name
@@ -552,6 +581,10 @@ const Chat = ({navigation, route}: any) => {
             <GiftedChat
               messages={messages}
               onSend={messages => onSend(messages)}
+              loadEarlier={hasEarlier}
+              isLoadingEarlier={isLoadingEarlier}
+              onLoadEarlier={handleLoadEarlier}
+              infiniteScroll
               user={{
                 _id: senderId,
                 name: senderName,

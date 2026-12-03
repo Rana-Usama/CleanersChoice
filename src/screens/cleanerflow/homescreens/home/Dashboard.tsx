@@ -196,7 +196,11 @@ const Dashboard: React.FC = ({navigation}: any) => {
       .collection('Notifications')
       .where('toUserId', '==', uid)
       .where('read', '==', false)
-      .onSnapshot(snap => setUnreadNotifCount(snap?.size ?? 0));
+      .onSnapshot(
+        snap => setUnreadNotifCount(snap?.size ?? 0),
+        // Error callback required: without it RNFirebase passes a null snapshot.
+        () => {},
+      );
     return () => unsubscribe();
   }, []);
 

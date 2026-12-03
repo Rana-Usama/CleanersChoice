@@ -20,7 +20,10 @@ import NotFound from '../../components/NotFound';
 import SearchField from '../../components/SearchField';
 import {Colors, Fonts} from '../../constants/Themes';
 import {formatServiceTypes} from '../../constants/adminModules';
-import {fetchCleanerServices} from '../../services/adminService';
+import {
+  fetchCleanerServices,
+  peekCleanerServices,
+} from '../../services/adminService';
 import {AdminCleanerService} from '../../types/admin';
 import {
   matchesFilter,
@@ -34,17 +37,20 @@ type FilterKey = string;
 
 const AdminCleanerServices = ({navigation, route}: any) => {
   const isAdmin = useIsAdmin();
-  const [services, setServices] = useState<AdminCleanerService[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Seed from the shared cache so returning to this screen renders instantly.
+  const [services, setServices] = useState<AdminCleanerService[]>(
+    () => peekCleanerServices() ?? [],
+  );
+  const [loading, setLoading] = useState(() => !peekCleanerServices());
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>(
     route?.params?.initialFilter ?? 'all',
   );
 
-  const loadServices = useCallback(async () => {
+  const loadServices = useCallback(async (force = false) => {
     try {
-      const result = await fetchCleanerServices();
+      const result = await fetchCleanerServices({force});
       setServices(result);
     } catch (error) {
       console.log('[AdminCleanerServices] fetch failed:', error);
@@ -61,7 +67,7 @@ const AdminCleanerServices = ({navigation, route}: any) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadServices();
+    await loadServices(true);
     setRefreshing(false);
   };
 

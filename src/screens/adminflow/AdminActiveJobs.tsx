@@ -18,7 +18,11 @@ import JobCard from '../../components/JobCard';
 import NotFound from '../../components/NotFound';
 import SearchField from '../../components/SearchField';
 import {Colors, Fonts} from '../../constants/Themes';
-import {fetchActiveJobs, manageActiveAdminJob} from '../../services/adminService';
+import {
+  fetchActiveJobs,
+  manageActiveAdminJob,
+  peekActiveJobs,
+} from '../../services/adminService';
 import auth from '@react-native-firebase/auth';
 import {useAppAlert} from '../../components/AlertProvider';
 import {showToast} from '../../utils/ToastMessage';
@@ -36,14 +40,15 @@ const AdminActiveJobs = ({navigation}: any) => {
   const isAdmin = useIsAdmin();
   const {showAlert} = useAppAlert();
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<AdminJob[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Seed from the shared cache so returning to this screen renders instantly.
+  const [jobs, setJobs] = useState<AdminJob[]>(() => peekActiveJobs() ?? []);
+  const [loading, setLoading] = useState(() => !peekActiveJobs());
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
 
-  const loadJobs = useCallback(async () => {
+  const loadJobs = useCallback(async (force = false) => {
     try {
-      const result = await fetchActiveJobs();
+      const result = await fetchActiveJobs({force});
       setJobs(result);
     } catch (error) {
       console.log('[AdminActiveJobs] fetch failed:', error);
@@ -60,7 +65,7 @@ const AdminActiveJobs = ({navigation}: any) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadJobs();
+    await loadJobs(true);
     setRefreshing(false);
   };
 
