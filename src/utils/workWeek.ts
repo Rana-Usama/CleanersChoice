@@ -25,6 +25,70 @@ export const endOfWorkWeek = (weekStart: number): number => {
   return end.getTime();
 };
 
+/** Time a session adds to totals: confirmed, or running up to now/auto-stop. */
+export const countedWorkMs = (session: WorkSession, now: number): number =>
+  session.status === 'confirmed'
+    ? session.durationMs
+    : session.status === 'active'
+    ? Math.max(0, Math.min(now, session.autoStopAt) - session.startedAt)
+    : 0;
+
+/** Monday of the week `weeks` before (negative) or after the given one. */
+export const shiftWorkWeek = (weekStart: number, weeks: number): number => {
+  const day = new Date(weekStart);
+  day.setDate(day.getDate() + weeks * 7);
+  return day.getTime();
+};
+
+export interface WorkWeekDay {
+  dayStart: number;
+  /** Oldest first, as worked. */
+  sessions: WorkSession[];
+  totalMs: number;
+}
+
+export interface WorkWeekSummary {
+  /** Only days with entries, Monday first. */
+  days: WorkWeekDay[];
+  totalMs: number;
+  /** Entries waiting for real times (forgot to clock out, etc.). */
+  reviewCount: number;
+}
+
+/**
+ * One week for My Hours (and the owner's Employee Hours): entries grouped by
+ * the day they started, with day and week totals. Discarded entries stay in
+ * the list (shown as deleted) but add nothing.
+ */
+export const summarizeWorkWeek = (
+  sessions: WorkSession[],
+  weekStart: number,
+  now: number,
+): WorkWeekSummary => {
+  const weekEnd = endOfWorkWeek(weekStart);
+  const byDay = new Map<number, WorkWeekDay>();
+  let totalMs = 0;
+  let reviewCount = 0;
+  for (const session of sessions) {
+    if (session.startedAt < weekStart || session.startedAt >= weekEnd) {
+      continue;
+    }
+    const dayStart = startOfWorkDay(session.startedAt);
+    const day = byDay.get(dayStart) ?? {dayStart, sessions: [], totalMs: 0};
+    const ms = countedWorkMs(session, now);
+    day.sessions.push(session);
+    day.totalMs += ms;
+    totalMs += ms;
+    if (session.status === 'needsReview') {
+      reviewCount += 1;
+    }
+    byDay.set(dayStart, day);
+  }
+  const days = [...byDay.values()].sort((a, b) => a.dayStart - b.dayStart);
+  days.forEach(day => day.sessions.sort((a, b) => a.startedAt - b.startedAt));
+  return {days, totalMs, reviewCount};
+};
+
 /**
  * Confirmed time plus the running session, by start day. Pending review and
  * discarded sessions add nothing: only confirmed work counts.
@@ -42,12 +106,7 @@ export const workWeekTotals = (
     if (session.startedAt < weekStart || session.startedAt >= weekEnd) {
       continue;
     }
-    const ms =
-      session.status === 'confirmed'
-        ? session.durationMs
-        : session.status === 'active'
-        ? Math.max(0, Math.min(now, session.autoStopAt) - session.startedAt)
-        : 0;
+    const ms = countedWorkMs(session, now);
     weekMs += ms;
     if (session.startedAt >= today) {
       todayMs += ms;

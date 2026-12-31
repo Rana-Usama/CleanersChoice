@@ -27,7 +27,10 @@ export const parseWorkSessionConfig = (raw: unknown): WorkSessionConfig => {
 
 export type WorkSessionStatus = "active" | "needsReview" | "confirmed" | "discarded";
 export type WorkSessionAction = "clockIn" | "clockOut" | "addManual" | "confirm" | "edit" | "discard" |
-  "reconcile" | "requestReview" | "setPlannedFinish" | "editEarnings";
+  "reconcile" | "requestReview" | "setPlannedFinish" | "editEarnings" | "setDetails";
+
+/** Longest "what did you work on" text kept on a session. */
+export const WORK_DETAILS_MAX = 500;
 
 export interface WorkSessionRequest {
   action: WorkSessionAction;
@@ -43,6 +46,8 @@ export interface WorkSessionRequest {
   endedAt?: number;
   note?: string;
   expectedRevision?: number;
+  /** What was done during the shift (clockOut, setDetails). "" clears it. */
+  workDetails?: string;
 }
 
 export interface SessionTimes {
@@ -62,16 +67,26 @@ export interface WorkSessionAudit {
   eventId?: string;
   beforeExpectedEarnings?: number | null;
   afterExpectedEarnings?: number | null;
+  beforeWorkDetails?: string | null;
+  afterWorkDetails?: string | null;
 }
 
 export interface WorkSession {
   id: string;
+  /** The person who worked: a Cleaner (owner) or an Employee. */
   cleanerId: string;
+  /** Employees only: the company (owner uid) the hours belong to. */
+  companyId?: string | null;
   jobId: string | null;
   /** Optional for records created before named work was introduced. */
   workName?: string;
   /** Total amount for unlinked work, independent of its hours. */
   expectedEarnings?: number;
+  /**
+   * What the person worked on, e.g. "Kitchen + 2 baths at 42 Oak St".
+   * Separate from `note`, which corrections overwrite with their reason.
+   */
+  workDetails?: string;
   jobSnapshot: {
     title: string;
     customerId: string | null;
@@ -144,11 +159,41 @@ export const entitlementEnd = (user: Record<string, unknown>): number => {
   return Math.max(time(user.subscriptionEndDate), time(user.visibilityGraceUntil));
 };
 
+export const isBlockedAccount = (user: Record<string, unknown>): boolean => user.subscriptionStatus === "refunded" ||
+  ["disabled", "deleted", "suspended"].includes(String(user.accountStatus || "").trim().toLowerCase());
+
 export const requireCleaner = (user: Record<string, unknown> | undefined): void => {
-  if (!user || user.role !== "Cleaner" || user.subscriptionStatus === "refunded" ||
-      ["disabled", "deleted", "suspended"].includes(String(user.accountStatus || "").trim().toLowerCase())) {
+  if (!user || user.role !== "Cleaner" || isBlockedAccount(user)) {
     fail("permission-denied", "A valid cleaner account is required.");
   }
+};
+
+/**
+ * Team Time Clock: what an Employee may do to their OWN sessions. No manual
+ * records, deletes or earnings — adding, deleting and editing for others is
+ * the owner's (Phase 4). `edit` is "correct my own entry" and needs a reason.
+ */
+export const EMPLOYEE_WORK_ACTIONS: readonly WorkSessionAction[] = Object.freeze([
+  "clockIn", "clockOut", "reconcile", "requestReview", "confirm", "edit", "setPlannedFinish", "setDetails",
+]);
+
+export type WorkerAccess = {role: "Cleaner"} | {role: "Employee"; companyId: string};
+
+// Checks that need no reads: account state, allowed action, no job, reason on corrections.
+export const requireEmployeeRequest = (
+  user: Record<string, unknown>, request: WorkSessionRequest,
+): string => {
+  if (isBlockedAccount(user)) fail("permission-denied", "This account is not active.");
+  if (!EMPLOYEE_WORK_ACTIONS.includes(request.action)) {
+    fail("permission-denied", "Ask your manager to make this change.");
+  }
+  if (request.jobId) fail("invalid-argument", "Employees clock in without a job.");
+  if (request.action === "edit" && !String(request.note || "").trim()) {
+    fail("invalid-argument", "Add a reason for this correction.");
+  }
+  const companyId = typeof user.companyId === "string" ? user.companyId : "";
+  if (!companyId) fail("permission-denied", "Join a company to use the time clock.");
+  return companyId;
 };
 
 export const requireNewWorkAccess = (user: Record<string, unknown>, now: number): void => {
@@ -182,13 +227,13 @@ export const validateRequest = (raw: unknown): WorkSessionRequest => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("invalid-argument", "Invalid session request.");
   const data = raw as Record<string, unknown>;
   const actions = ["clockIn", "clockOut", "addManual", "confirm", "edit", "discard", "reconcile", "requestReview",
-    "setPlannedFinish", "editEarnings"];
+    "setPlannedFinish", "editEarnings", "setDetails"];
   if (typeof data.action !== "string" || !actions.includes(data.action) || typeof data.requestId !== "string" ||
       !/^[A-Za-z0-9_-]{8,100}$/.test(data.requestId)) {
     fail("invalid-argument", "A valid action and unique request ID are required.");
   }
   const allowed = ["action", "requestId", "sessionId", "jobId", "workName", "reportingTimeZone", "plannedFinishAt",
-    "startedAt", "endedAt", "note", "expectedRevision", "expectedEarnings"];
+    "startedAt", "endedAt", "note", "expectedRevision", "expectedEarnings", "workDetails"];
   if (Object.keys(data).some((key) => !allowed.includes(key))) fail("invalid-argument", "Unexpected request field.");
   for (const key of ["sessionId", "jobId"]) {
     if (data[key] !== undefined && data[key] !== null &&
@@ -208,12 +253,19 @@ export const validateRequest = (raw: unknown): WorkSessionRequest => {
     fail("invalid-argument", "Enter a work name of 1–120 characters for unlinked work.");
   }
   if (data.expectedRevision !== undefined && (!finiteTime(data.expectedRevision) ||
-      !["confirm", "edit", "discard", "requestReview", "editEarnings"].includes(String(data.action)))) {
+      !["confirm", "edit", "discard", "requestReview", "editEarnings", "setDetails"].includes(String(data.action)))) {
     fail("invalid-argument", "A valid record revision is required for this action.");
   }
   if (data.expectedEarnings !== undefined && (!validWorkEarnings(data.expectedEarnings) ||
       !["clockIn", "addManual", "editEarnings"].includes(String(data.action)) || !!data.jobId)) {
     fail("invalid-argument", "Enter total general-work earnings from $0 to $1,000,000, with up to two decimals.");
+  }
+  if (data.workDetails !== undefined && (typeof data.workDetails !== "string" ||
+      data.workDetails.trim().length > WORK_DETAILS_MAX || !["clockOut", "setDetails"].includes(String(data.action)))) {
+    fail("invalid-argument", `Work details can be up to ${WORK_DETAILS_MAX} characters.`);
+  }
+  if (data.action === "setDetails" && typeof data.workDetails !== "string") {
+    fail("invalid-argument", "Enter the work details to save.");
   }
   if (data.action === "editEarnings" &&
       (!validWorkEarnings(data.expectedEarnings) || !finiteTime(data.expectedRevision))) {

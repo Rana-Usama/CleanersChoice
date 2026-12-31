@@ -19,6 +19,7 @@ import {
   workToneStyle,
 } from '../../../components/work/workTheme';
 import {WorkButton} from '../../../components/work/WorkUI';
+import {WorkDetailsSheet} from '../../../components/work/WorkDetailsSheet';
 import {useWorkSessions} from '../../../components/work/WorkSessionProvider';
 import {workCurrency} from '../../../services/workMonthlyReport';
 import {Colors, Fonts} from '../../../constants/Themes';
@@ -98,6 +99,12 @@ const WorkSessionDetails = ({
   const {uid} = work;
   const sessionId: string = route.params?.sessionId || '';
   const usable = canUseWorkRecords(work.user);
+  // Team Time Clock employees: no Discard / earnings; they add work details.
+  const employee = work.user?.role === 'Employee';
+  const [detailsSheet, setDetailsSheet] = useState<'clockOut' | 'edit' | null>(
+    null,
+  );
+  const [savingDetails, setSavingDetails] = useState(false);
   const [session, setSession] = useState<WorkSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -337,7 +344,7 @@ const WorkSessionDetails = ({
       onBack={() =>
         navigation.canGoBack()
           ? navigation.goBack()
-          : navigation.navigate('WorkTracking')
+          : navigation.navigate(employee ? 'EmployeeHome' : 'WorkTracking')
       }
       footer={
         owned && session && session.status !== 'discarded' ? (
@@ -349,7 +356,12 @@ const WorkSessionDetails = ({
                 label="Clock out now"
                 disabled={busy}
                 onPress={() => {
-                  void work.stop(session);
+                  // Employees are asked what they worked on, as on the Clock tab.
+                  if (employee) {
+                    setDetailsSheet('clockOut');
+                  } else {
+                    void work.stop(session);
+                  }
                 }}
                 style={d.grow}
               />
@@ -366,19 +378,21 @@ const WorkSessionDetails = ({
             </View>
           ) : (
             <View style={d.footerRow}>
-              <WorkButton
-                variant="dangerOutline"
-                icon="trash-can-outline"
-                label="Discard"
-                accessibilityLabel="Discard record"
-                disabled={busy}
-                onPress={() => {
-                  void (session.status === 'confirmed'
-                    ? work.edit(session, true)
-                    : work.review(session, true));
-                }}
-                style={d.grow}
-              />
+              {work.canManageRecords && (
+                <WorkButton
+                  variant="dangerOutline"
+                  icon="trash-can-outline"
+                  label="Discard"
+                  accessibilityLabel="Discard record"
+                  disabled={busy}
+                  onPress={() => {
+                    void (session.status === 'confirmed'
+                      ? work.edit(session, true)
+                      : work.review(session, true));
+                  }}
+                  style={d.grow}
+                />
+              )}
               <WorkButton
                 label={
                   session.status === 'needsReview'
@@ -440,6 +454,38 @@ const WorkSessionDetails = ({
             </View>
             {!!session.note && <Text style={d.note}>Note: {session.note}</Text>}
           </View>
+
+          {/* ---- what was done (employees; shown to anyone if set) ----- */}
+          {(employee || !!session.workDetails) && (
+            <View style={d.card}>
+              <Text style={d.cardTitle}>Work details</Text>
+              <Text style={session.workDetails ? d.detailsText : d.sub}>
+                {session.workDetails ||
+                  'Nothing added yet. Your manager sees what you write here.'}
+              </Text>
+              {employee && session.status !== 'discarded' && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    session.workDetails
+                      ? 'Edit work details'
+                      : 'Add work details'
+                  }
+                  disabled={busy}
+                  onPress={() => setDetailsSheet('edit')}
+                  style={d.editLink}>
+                  <MaterialCommunityIcons
+                    name={session.workDetails ? 'pencil-outline' : 'plus'}
+                    size={15}
+                    color={Colors.gradient1}
+                  />
+                  <Text style={styles.link}>
+                    {session.workDetails ? 'Edit details' : 'Add details'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
 
           {session.status === 'needsReview' && (
             <View style={d.notice}>
@@ -535,7 +581,7 @@ const WorkSessionDetails = ({
                       ? 'This record is discarded and contributes no earnings.'
                       : 'Counts once, after the hours are confirmed.'}
                   </Text>
-                  {session.status !== 'discarded' && (
+                  {session.status !== 'discarded' && work.canManageRecords && (
                     <TouchableOpacity
                       accessibilityRole="button"
                       disabled={work.busy || work.pending}
@@ -706,6 +752,37 @@ const WorkSessionDetails = ({
           )}
           {historyLoading && <ActivityIndicator color={Colors.gradient1} />}
         </>
+      )}
+      {owned && session && (
+        <WorkDetailsSheet
+          visible={detailsSheet !== null}
+          mode={detailsSheet === 'clockOut' ? 'clockOut' : 'edit'}
+          initial={session.workDetails ?? ''}
+          busy={savingDetails}
+          onSave={async details => {
+            setSavingDetails(true);
+            try {
+              if (detailsSheet === 'clockOut') {
+                await work.stop(session, {workDetails: details});
+              } else {
+                await work.setDetails(session, details);
+              }
+            } finally {
+              setSavingDetails(false);
+              setDetailsSheet(null);
+            }
+          }}
+          onSkip={async () => {
+            setSavingDetails(true);
+            try {
+              await work.stop(session);
+            } finally {
+              setSavingDetails(false);
+              setDetailsSheet(null);
+            }
+          }}
+          onClose={() => setDetailsSheet(null)}
+        />
       )}
     </WorkRecordLayout>
   );
@@ -901,5 +978,11 @@ const d = StyleSheet.create({
   chipEdited: {color: Colors.gradient1, backgroundColor: Colors.blueBg200},
   footerRow: {flexDirection: 'row', gap: 10},
   primary: {flex: 1.7, minWidth: 0},
+  detailsText: {
+    fontFamily: Fonts.fontRegular,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: Colors.slateText,
+  },
 });
 export default WorkSessionDetails;

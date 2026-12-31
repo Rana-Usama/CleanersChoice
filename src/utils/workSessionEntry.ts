@@ -94,6 +94,7 @@ export const workAuditLabel = (action: string) =>
       confirm: 'Times confirmed',
       edit: 'Times corrected',
       editEarnings: 'Earnings updated',
+      setDetails: 'Work details updated',
       discard: 'Record discarded',
       autoStopped: 'Timer stopped automatically',
       requestReview: 'Actual-time review requested',

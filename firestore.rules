@@ -232,22 +232,35 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    function canReadOwnWork(cleanerId) {
+    // Reads of the caller's OWN work data, for an active account whose role is
+    // in `roles`. One get() on the caller's Users doc.
+    function canReadOwnWorkAs(cleanerId, roles) {
       let owner = get(/databases/$(database)/documents/Users/$(request.auth.uid)).data;
       let status = owner.get('accountStatus', '');
-      return isSelf(cleanerId) && owner.get('role', '') == 'Cleaner'
+      return isSelf(cleanerId) && owner.get('role', '') in roles
         // Match the server's case/whitespace normalization for blocked states.
         && !(status is string && status.lower().matches('\\s*(disabled|deleted|suspended)\\s*'))
         && owner.get('subscriptionStatus', '') != 'refunded';
     }
 
+    // Job earnings are cleaner-only (employees have no job pay).
+    function canReadOwnWork(cleanerId) {
+      return canReadOwnWorkAs(cleanerId, ['Cleaner']);
+    }
+
+    // Time-clock sessions: cleaners (owners) and Team Time Clock employees each
+    // read only their own. Owners reading their employees' hours is Phase 4.
+    function canReadOwnSessions(cleanerId) {
+      return canReadOwnWorkAs(cleanerId, ['Cleaner', 'Employee']);
+    }
+
     // Session writes and lock reservations are exclusively server validated.
     // Ordinary subscription expiry does not remove access to work history.
     match /WorkSessions/{sessionId} {
-      allow read: if signedIn() && canReadOwnWork(resource.data.cleanerId);
+      allow read: if signedIn() && canReadOwnSessions(resource.data.cleanerId);
       allow write: if false;
       match /history/{eventId} {
-        allow read: if signedIn() && canReadOwnWork(
+        allow read: if signedIn() && canReadOwnSessions(
           get(/databases/$(database)/documents/WorkSessions/$(sessionId)).data.cleanerId);
         allow write: if false;
       }
@@ -265,7 +278,7 @@ service cloud.firestore {
     }
 
     match /WorkSessionLocks/{cleanerId} {
-      allow get: if signedIn() && canReadOwnWork(cleanerId);
+      allow get: if signedIn() && canReadOwnSessions(cleanerId);
       allow list, write: if false;
     }
 

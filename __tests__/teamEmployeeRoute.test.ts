@@ -45,3 +45,19 @@ it('leaves employees alone on their own and auth screens, and ignores other role
   expect(employeeRedirect(null, 'Home')).toBeNull();
   expect(employeeRedirect(joined, undefined)).toBeNull();
 });
+
+it('keeps employees on their tabs (the guard sees the focused tab name)', () => {
+  for (const tab of ['EmployeeClock', 'EmployeeHours', 'EmployeeProfile']) {
+    expect(employeeRedirect(joined, tab)).toBeNull();
+    expect(employeeRedirect(waiting, tab)).toEqual({
+      name: 'JoinCompany',
+      params: {removed: true},
+    });
+  }
+  // The Customer app's "Profile" tab is not an employee screen.
+  expect(employeeRedirect(joined, 'Profile')).toEqual({name: 'EmployeeHome'});
+});
+
+it('lets an employee open one of their entries from My Hours', () => {
+  expect(employeeRedirect(joined, 'WorkSessionDetails')).toBeNull();
+});

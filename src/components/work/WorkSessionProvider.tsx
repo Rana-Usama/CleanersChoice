@@ -28,6 +28,7 @@ import {
 import {WorkSessionQueue} from '../../services/workSessionQueue';
 import {syncWorkReminder} from '../../services/workSessionReminders';
 import {
+  canManageOwnRecords,
   canStartWork,
   canUseWorkRecords,
   deviceWorkTimeZone,
@@ -38,6 +39,7 @@ import {WorkSessionDialog, WorkDialogState} from './WorkSessionDialog';
 import {DEFAULT_WORK_SESSION_CONFIG} from '../../utils/workSessionConfig';
 import {isValidTimeZone} from '../../utils/intlCache';
 import {manualWorkAvailable} from '../../utils/workSessionEntry';
+import {useCompanyStatus} from '../../hooks/useCompanyStatus';
 
 type Draft = Omit<WorkSessionRequest, 'requestId'>;
 type Context = {
@@ -46,6 +48,13 @@ type Context = {
   enabled: boolean;
   config: WorkSessionConfig;
   manualAvailable: boolean;
+  /**
+   * Employees only: is the owner's subscription active (null = unknown, or
+   * not an employee). Clock-in is offered only when true.
+   */
+  companyActive: boolean | null;
+  /** Cleaners: add/delete records and edit earnings. Employees: false. */
+  canManageRecords: boolean;
   ready: boolean;
   current: WorkSession | null;
   reviews: WorkSession[];
@@ -63,7 +72,13 @@ type Context = {
    * (the reason is in `error`).
    */
   clockIn(): Promise<boolean>;
-  stop(session?: WorkSession): Promise<boolean>;
+  /** `workDetails`: optional "what did you work on", saved with the clock-out. */
+  stop(
+    session?: WorkSession,
+    options?: {workDetails?: string},
+  ): Promise<boolean>;
+  /** Add or change what was worked on, while running or afterwards. "" clears it. */
+  setDetails(session: WorkSession, workDetails: string): Promise<boolean>;
   review(session: WorkSession, discard?: boolean): Promise<boolean>;
   edit(session: WorkSession, discard?: boolean): Promise<boolean>;
   editEarnings(session: WorkSession): Promise<boolean>;
@@ -225,6 +240,11 @@ export const WorkSessionProvider = ({
   }, [uid, refresh]);
 
   const usable = canUseWorkRecords(user);
+  // Employees clock in on the owner's subscription, not their own.
+  const {companyActive} = useCompanyStatus(
+    user?.role === 'Employee' && usable ? user.companyId : null,
+    now,
+  );
   useEffect(() => {
     if (!uid || !usable) {
       setSessions([]);
@@ -380,14 +400,29 @@ export const WorkSessionProvider = ({
   );
 
   const stopSession = useCallback(
-    async (session: WorkSession): Promise<boolean> => {
+    async (session: WorkSession, workDetails?: string): Promise<boolean> => {
       try {
-        const result = await run({action: 'clockOut', sessionId: session.id});
+        const details = workDetails?.trim();
+        const result = await run({
+          action: 'clockOut',
+          sessionId: session.id,
+          ...(details ? {workDetails: details} : {}),
+        });
         if (result.status === 'confirmed') {
           return true;
         }
         if (result.status === 'needsReview') {
-          const fresh = await getWorkSession(session.id);
+          let fresh = await getWorkSession(session.id);
+          // A session that had already stopped itself skips clock-out details
+          // on the server; save them so the forgotten shift keeps its notes.
+          if (fresh && details && fresh.workDetails !== details) {
+            await run({
+              action: 'setDetails',
+              sessionId: session.id,
+              workDetails: details,
+            }).catch(() => null);
+            fresh = (await getWorkSession(session.id)) ?? fresh;
+          }
           if (fresh) {
             return review(fresh);
           }
@@ -398,6 +433,25 @@ export const WorkSessionProvider = ({
       }
     },
     [run, review],
+  );
+
+  const setDetails = useCallback(
+    async (session: WorkSession, workDetails: string): Promise<boolean> => {
+      if (session.cleanerId !== owner.current || session.status === 'discarded') {
+        return false;
+      }
+      try {
+        await run({
+          action: 'setDetails',
+          sessionId: session.id,
+          workDetails: workDetails.trim(),
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [run],
   );
 
   const checkSession = useCallback(
@@ -529,7 +583,7 @@ export const WorkSessionProvider = ({
     if (
       !config?.enabled ||
       !ready ||
-      !canStartWork(user) ||
+      !canStartWork(user, Date.now(), companyActive === true) ||
       current ||
       reviews.some(s => s.source === 'clock') ||
       pending ||
@@ -594,7 +648,7 @@ export const WorkSessionProvider = ({
     if (
       !config?.enabled ||
       !ready ||
-      !canStartWork(user) ||
+      !canStartWork(user, Date.now(), companyActive === true) ||
       current ||
       reviews.some(s => s.source === 'clock') ||
       pending ||
@@ -694,8 +748,10 @@ export const WorkSessionProvider = ({
         user,
         enabled: !!config?.enabled,
         config: config || {...DEFAULT_WORK_SESSION_CONFIG},
+        companyActive,
+        canManageRecords: canManageOwnRecords(user),
         manualAvailable:
-          canUseWorkRecords(user) &&
+          canManageOwnRecords(user) &&
           manualWorkAvailable(
             config || {...DEFAULT_WORK_SESSION_CONFIG},
             user,
@@ -718,8 +774,11 @@ export const WorkSessionProvider = ({
         editEarnings,
         saveManual,
         refresh,
-        stop: async (record = current || undefined) =>
-          record && record.cleanerId === uid ? stopSession(record) : false,
+        stop: async (record = current || undefined, options) =>
+          record && record.cleanerId === uid
+            ? stopSession(record, options?.workDetails)
+            : false,
+        setDetails,
         retry,
         beforeJobAction,
         planFinish: () => {

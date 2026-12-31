@@ -115,7 +115,16 @@ export const clockOut = (input: {
   requestId: string;
   sessionId: string;
   note?: string;
+  /** "What did you work on" — optional, saved with the clock-out. */
+  workDetails?: string;
 }) => operateWorkSession({...input, action: 'clockOut'});
+/** Add or change what was worked on, while running or afterwards. "" clears it. */
+export const setWorkDetails = (input: {
+  requestId: string;
+  sessionId: string;
+  workDetails: string;
+  expectedRevision?: number;
+}) => operateWorkSession({...input, action: 'setDetails'});
 /** For app resume/deadline checks; this can stop to review but never confirms hours. */
 export const reconcileWorkSession = (input: {
   requestId: string;

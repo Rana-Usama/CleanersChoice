@@ -53,7 +53,7 @@ import AdminActiveJobs from '../screens/adminflow/AdminActiveJobs';
 import AdminCleanerServices from '../screens/adminflow/AdminCleanerServices';
 import AdminReports from '../screens/adminflow/AdminReports';
 import JoinCompany from '../screens/employeeflow/JoinCompany';
-import EmployeeHome from '../screens/employeeflow/EmployeeHome';
+import EmployeeNavigator from './EmployeeNavigator';
 import Team from '../screens/cleanerflow/team/Team';
 import AddEmployee from '../screens/cleanerflow/team/AddEmployee';
 import {Customer} from '../types/customer';
@@ -375,9 +375,10 @@ const StackNavigator: React.FC = () => {
               component={JoinCompany}
               options={{animation: 'fade', gestureEnabled: false}}
             />
+            {/* The Employee app (Clock · My Hours · Profile tabs). */}
             <Stack.Screen
               name="EmployeeHome"
-              component={EmployeeHome}
+              component={EmployeeNavigator}
               options={{animation: 'fade', gestureEnabled: false}}
             />
           </Stack.Navigator>

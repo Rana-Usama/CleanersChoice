@@ -11,6 +11,8 @@ const {initializeApp, deleteApp} = require('firebase/app');
 const {getFirestore: clientFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc,
   deleteDoc, collection, query, where, getDocs, terminate} = require('firebase/firestore');
 const {executeTeamOperation} = require('../functions/lib/team/operations');
+const {executeWorkSessionOperation} = require('../functions/lib/workSessions/operations');
+const {DEFAULT_WORK_SESSION_CONFIG} = require('../functions/lib/workSessions/model');
 
 const PROJECT = 'demo-cleaners-work';
 // This runner deletes fixtures. Refuse any project/host other than the dedicated local demo.
@@ -147,4 +149,29 @@ test('rules: the app cannot forge or rewrite a team-join notice', async () => {
   const owner = client('owner');
   await denied(updateDoc(doc(owner, `Notifications/${notice.id}`), {body: 'changed'}));
   await updateDoc(doc(owner, `Notifications/${notice.id}`), {read: true});
+});
+
+test('employee clock: real transaction, and each employee reads only their own sessions', async () => {
+  await db.doc('AppConfig/workSessions').set({...DEFAULT_WORK_SESSION_CONFIG, enabled: true});
+  const clock = (uid, requestId, request) =>
+    executeWorkSessionOperation(db, uid, {requestId, ...request}, () => NOW);
+  const {sessionId} = await clock('jess', 'jessclock01', {action: 'clockIn', reportingTimeZone: 'America/New_York'});
+  assert.equal((await db.doc(`WorkSessions/${sessionId}`).get()).data().companyId, 'owner');
+
+  const jess = client('jess');
+  const own = await getDocs(query(collection(jess, 'WorkSessions'), where('cleanerId', '==', 'jess')));
+  assert.equal(own.size, 1);
+  assert.equal((await getDoc(doc(jess, 'WorkSessionLocks/jess'))).data().activeSessionId, sessionId);
+  await getDocs(collection(jess, `WorkSessions/${sessionId}/history`));
+
+  // Another employee, the customer-style stranger and (until Phase 4) the owner cannot read it.
+  await denied(getDoc(doc(client('sam'), `WorkSessions/${sessionId}`)));
+  await denied(getDocs(query(collection(client('sam'), 'WorkSessions'), where('cleanerId', '==', 'jess'))));
+  await denied(getDoc(doc(client('owner'), `WorkSessions/${sessionId}`)));
+  await denied(getDoc(doc(client('sam'), 'WorkSessionLocks/jess')));
+  // Nobody writes sessions from the app, employees included.
+  await denied(updateDoc(doc(jess, `WorkSessions/${sessionId}`), {durationMs: 999999999}));
+  await denied(setDoc(doc(jess, 'WorkSessions/forged'), {cleanerId: 'jess', companyId: 'owner'}));
+  // Employees still have no job earnings to read.
+  await denied(getDocs(query(collection(jess, 'JobEarnings'), where('cleanerId', '==', 'jess'))));
 });

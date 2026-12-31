@@ -50,7 +50,7 @@ export const WorkClockCard = () => {
   const busy = work.busy || work.pending;
   const blockedReason = toReview
     ? null
-    : !canStartWork(work.user, work.now)
+    : !canStartWork(work.user, work.now, work.companyActive === true)
     ? 'Renew your subscription to clock in. Your past hours stay available.'
     : !work.enabled
     ? 'The time clock is currently unavailable.'

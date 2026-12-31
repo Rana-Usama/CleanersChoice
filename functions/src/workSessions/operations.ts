@@ -1,10 +1,12 @@
 import {createHash} from "node:crypto";
 import type {Firestore, Transaction} from "firebase-admin/firestore";
 import {
-  entitlementEnd, fail, finiteTime, hasOverlap, HOUR_MS, parseWorkSessionConfig,
-  requireCleaner, requireNewWorkAccess, requireWorkOnboarding, sessionResult, validateInterval, validateRequest,
-  WorkSession, WorkSessionAudit, WorkSessionRequest, WorkSessionResult,
+  entitlementEnd, fail, finiteTime, hasOverlap, HOUR_MS, isBlockedAccount, parseWorkSessionConfig,
+  requireCleaner, requireEmployeeRequest, requireNewWorkAccess, requireWorkOnboarding, sessionResult,
+  validateInterval, validateRequest, WorkerAccess, WorkSession, WorkSessionAudit, WorkSessionRequest,
+  WorkSessionResult,
 } from "./model";
+import {TEAM_COLLECTIONS} from "../team/model";
 import {jobStopReason, planSessionRecovery, reviewNotification} from "./recoveryState";
 
 const positiveRate = (value: unknown): number | null => {
@@ -28,6 +30,7 @@ const requestHash = (request: WorkSessionRequest): string => createHash("sha256"
   // Omit absent names so queued requests from older clients keep their receipt hash.
   ...(request.workName !== undefined ? {workName: request.workName} : {}),
   ...(request.expectedEarnings !== undefined ? {expectedEarnings: request.expectedEarnings} : {}),
+  ...(request.workDetails !== undefined ? {workDetails: request.workDetails} : {}),
 })).digest("hex");
 
 const checkOverlap = async (
@@ -98,6 +101,31 @@ const makeSession = (
   };
 };
 
+// Cleaners (owners) as before. Employees: an ACTIVE member on every action,
+// and the owner's subscription on clock-in only — clock-out must always work.
+const requireWorker = async (
+  db: Firestore, tx: Transaction, user: Record<string, unknown> | undefined, uid: string,
+  request: WorkSessionRequest, now: number,
+): Promise<WorkerAccess> => {
+  if (user?.role !== "Employee") {
+    requireCleaner(user);
+    return {role: "Cleaner"};
+  }
+  const companyId = requireEmployeeRequest(user, request);
+  const member = (await tx.get(db.collection(TEAM_COLLECTIONS.companies).doc(companyId)
+    .collection(TEAM_COLLECTIONS.members).doc(uid))).data();
+  if (!member || member.role !== "employee" || member.status !== "active") {
+    fail("permission-denied", "You are no longer part of this company.");
+  }
+  if (request.action === "clockIn") {
+    const owner = (await tx.get(db.collection("Users").doc(companyId))).data();
+    if (!owner || owner.role !== "Cleaner" || isBlockedAccount(owner) || entitlementEnd(owner) <= now) {
+      fail("permission-denied", "Your company's account is inactive. Ask your manager to renew it to clock in.");
+    }
+  }
+  return {role: "Employee", companyId};
+};
+
 // Every mutation takes the cleaner lock, including edits and manual entries.
 export const executeWorkSessionOperation = async (
   db: Firestore, uid: string, raw: unknown, clock: () => number = Date.now
@@ -114,7 +142,7 @@ export const executeWorkSessionOperation = async (
     const now = clock();
     const userSnap = await tx.get(db.collection("Users").doc(uid));
     const user = userSnap.data();
-    requireCleaner(user);
+    const worker = await requireWorker(db, tx, user, uid, request, now);
     const receipt = await tx.get(receiptRef);
     if (receipt.exists) {
       if (receipt.data()?.requestHash !== hash) {
@@ -135,6 +163,9 @@ export const executeWorkSessionOperation = async (
     const event = request.action as string;
     let recoveryAudit: WorkSessionAudit | undefined;
     const before = creating ? null : snapshot.data() as WorkSession;
+    if (before && worker.role === "Employee" && before.companyId !== worker.companyId) {
+      fail("permission-denied", "This record belongs to a company you have left.");
+    }
     if (before && request.expectedRevision !== undefined && request.expectedRevision !== (before.revision ?? 0)) {
       fail("failed-precondition", "This record changed while you were editing. Close the form and reload it.");
     }
@@ -143,7 +174,8 @@ export const executeWorkSessionOperation = async (
       const config = parseWorkSessionConfig(configSnap.data());
       if (!config.enabled) fail("failed-precondition", "New work records are currently disabled.");
       if (request.action === "clockIn") {
-        requireNewWorkAccess(user as Record<string, unknown>, now);
+        // Employees were checked in requireWorker (membership + owner's subscription).
+        if (worker.role === "Cleaner") requireNewWorkAccess(user as Record<string, unknown>, now);
         if (activeSessionId || reviewSessionIds.length) {
           fail("failed-precondition", "Finish or review your existing sessions before clocking in.");
         }
@@ -166,6 +198,7 @@ export const executeWorkSessionOperation = async (
         }
       }
       session = makeSession(sessionId, uid, request, user as Record<string, unknown>, job, config, now);
+      if (worker.role === "Employee") session.companyId = worker.companyId;
       await checkOverlap(db, tx, uid, session.startedAt, session.endedAt ?? session.autoStopAt);
       if (request.action === "clockIn") activeSessionId = session.id;
     } else {
@@ -210,6 +243,9 @@ export const executeWorkSessionOperation = async (
           tx.set(receiptRef, {cleanerId: uid, requestHash: hash, result, createdAt: now});
           return result;
         }
+      } else if (request.action === "setDetails") {
+        // Allowed while running (notes during the shift) and afterwards.
+        if (session.status === "discarded") fail("failed-precondition", "This record was deleted.");
       } else if (request.action === "editEarnings") {
         if (session.jobId || session.status === "discarded") {
           fail("failed-precondition", "Earnings can only be edited on retained general-work records.");
@@ -271,6 +307,12 @@ export const executeWorkSessionOperation = async (
         reviewSessionIds = reviewSessionIds.filter((id) => id !== session.id);
       }
     }
+    // "What did you work on": set on clock-out or later; "" clears it.
+    if (request.workDetails !== undefined) {
+      const details = request.workDetails.trim();
+      if (details) session.workDetails = details;
+      else delete session.workDetails;
+    }
     const audit: WorkSessionAudit = recoveryAudit || {
       action: event, actorId: event === "autoStopped" ? "system" : uid, at: now,
       before: before ? {startedAt: before.startedAt, endedAt: before.endedAt, status: before.status} : null,
@@ -279,6 +321,10 @@ export const executeWorkSessionOperation = async (
     if (request.expectedEarnings !== undefined) {
       audit.beforeExpectedEarnings = before?.expectedEarnings ?? null;
       audit.afterExpectedEarnings = session.expectedEarnings ?? null;
+    }
+    if (request.workDetails !== undefined) {
+      audit.beforeWorkDetails = before?.workDetails ?? null;
+      audit.afterWorkDetails = session.workDetails ?? null;
     }
     if (!recoveryAudit) session.editHistory = [...session.editHistory, audit].slice(-20);
     session.updatedAt = now;

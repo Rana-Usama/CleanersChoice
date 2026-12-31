@@ -15,9 +15,20 @@ export const resolveEmployeeRoute = (
 ): EmployeeRoute => (hasJoinedCompany(user) ? 'EmployeeHome' : 'JoinCompany');
 
 /** Screens an employee may be on. Add Phase 3 screens (Clock, My Hours…) here. */
+/** EmployeeHome and its tabs (routers/EmployeeNavigator.tsx). */
+const EMPLOYEE_APP_ROUTES = [
+  'EmployeeHome',
+  'EmployeeClock',
+  'EmployeeHours',
+  'EmployeeProfile',
+];
+
 export const EMPLOYEE_ROUTES: readonly string[] = [
   'JoinCompany',
-  'EmployeeHome',
+  // An entry opened from My Hours (employee mode: fix times, add details).
+  'WorkSessionDetails',
+  // The guard sees the focused tab's name, not 'EmployeeHome'.
+  ...EMPLOYEE_APP_ROUTES,
   // Signed-out / auth screens stay reachable during sign-in and sign-out.
   'SplashOne',
   'OnBoarding',
@@ -47,7 +58,7 @@ export const employeeRedirect = (
     return null;
   }
   const joined = hasJoinedCompany(user);
-  if (route === 'EmployeeHome' && !joined) {
+  if (EMPLOYEE_APP_ROUTES.includes(route) && !joined) {
     return {name: 'JoinCompany', params: {removed: true}};
   }
   if (route === 'JoinCompany' && joined) {

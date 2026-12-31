@@ -87,6 +87,10 @@ beforeEach(() => {
       manualEntryMaxAgeDays: 7,
     },
     manualAvailable: true,
+    // What the real provider gives a cleaner (owner).
+    canManageRecords: true,
+    stop: jest.fn().mockResolvedValue(true),
+    setDetails: jest.fn().mockResolvedValue(true),
     pending: false,
     busy: false,
     pendingRequest: null,
@@ -420,4 +424,60 @@ it('hides amounts, the pay card and the amount field when earnings are hidden', 
   expect(mockWork.saveManual.mock.calls[0][0]).not.toHaveProperty(
     'expectedEarnings',
   );
+});
+
+describe('employee mode (Team Time Clock)', () => {
+  beforeEach(() => {
+    mockUid = 'cleaner';
+    mockWork.user = {role: 'Employee', name: 'Jess', companyId: 'owner'};
+    mockWork.canManageRecords = false;
+    mockWork.manualAvailable = false;
+  });
+  const typeDetails = async (value: string) => {
+    await act(async () => {
+      renderer.root
+        .findAll(
+          (node: any) =>
+            node.props.accessibilityLabel === 'Work details' &&
+            node.props.onChangeText,
+        )[0]
+        .props.onChangeText(value);
+    });
+  };
+
+  it('hides Discard and earnings, keeps Correct, and edits work details', async () => {
+    await details({
+      ...record('confirmed'),
+      workDetails: 'Kitchen and 2 baths',
+    });
+    const text = screenText();
+    expect(text).toContain('Work details');
+    expect(text).toContain('Kitchen and 2 baths');
+    expect(text).not.toContain('Discard');
+    expect(text).not.toContain('Edit earnings');
+    expect(text).toContain('Correct record');
+    await pressLabelled('Edit work details');
+    await typeDetails('Kitchen, 2 baths and windows');
+    await press('Save details');
+    expect(mockWork.setDetails).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'record'}),
+      'Kitchen, 2 baths and windows',
+    );
+  });
+
+  it('asks what was worked on when clocking out from the record', async () => {
+    await details({
+      ...record('active'),
+      endedAt: null,
+      autoStopAt: NOW + 3600000,
+    });
+    await press('Clock out now');
+    expect(mockWork.stop).not.toHaveBeenCalled();
+    await typeDetails('Patio');
+    await press('Save & clock out');
+    expect(mockWork.stop).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'record'}),
+      {workDetails: 'Patio'},
+    );
+  });
 });

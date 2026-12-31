@@ -9,18 +9,42 @@ import {
   hasActiveSubscriptionAccess,
   isAccountActive,
 } from './cleanerVisibility';
+import {hasJoinedCompany} from '../types/team';
 
-export const canUseWorkRecords = (user?: Record<string, any> | null): boolean =>
-  user?.role === 'Cleaner' &&
+/**
+ * Team Time Clock employee who has joined a company. No cleaner onboarding;
+ * the server re-checks the membership on every action.
+ */
+export const isEmployeeWorker = (user?: Record<string, any> | null): boolean =>
+  !!user &&
   isAccountActive(user) &&
   user.subscriptionStatus !== 'refunded' &&
-  hasAcceptedInstructions(user) &&
-  hasRequiredCleanerProfile(requiredFieldsFromUser(user));
+  hasJoinedCompany(user);
 
+export const canUseWorkRecords = (user?: Record<string, any> | null): boolean =>
+  (user?.role === 'Cleaner' &&
+    isAccountActive(user) &&
+    user.subscriptionStatus !== 'refunded' &&
+    hasAcceptedInstructions(user) &&
+    hasRequiredCleanerProfile(requiredFieldsFromUser(user))) ||
+  isEmployeeWorker(user);
+
+/**
+ * Cleaners need their own subscription. Employees need the OWNER's: pass
+ * `companyActive` (useCompanyStatus); it is ignored for cleaners.
+ */
 export const canStartWork = (
   user?: Record<string, any> | null,
   now = Date.now(),
-): boolean => canUseWorkRecords(user) && hasActiveSubscriptionAccess(user, now);
+  companyActive = false,
+): boolean =>
+  user?.role === 'Employee'
+    ? isEmployeeWorker(user) && companyActive
+    : canUseWorkRecords(user) && hasActiveSubscriptionAccess(user, now);
+
+/** Manual records, deletes and earnings stay with cleaners (owners). */
+export const canManageOwnRecords = (user?: Record<string, any> | null): boolean =>
+  user?.role === 'Cleaner' && canUseWorkRecords(user);
 
 export const workSessionPhase = (session: WorkSession, now: number) => {
   if (session.status !== 'active') {
