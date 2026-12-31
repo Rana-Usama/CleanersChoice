@@ -33,7 +33,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {setUserLocation} from '../../../redux/location/Actions';
 import {manageActiveAdminJob} from '../../../services/adminService';
 import {jobEditSignature} from '../../../utils/jobEditSignature';
-import {parseExpectedHours, formatExpectedHours, getJobScheduledStart} from '../../../utils/workTiming';
+import {getJobScheduledStart} from '../../../utils/workTiming';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -160,7 +160,6 @@ const PostJob = ({route}: any) => {
   const [budgetType, setBudgetType] = useState<'flat' | 'hourly' | 'sqft'>('flat');
   const [hourlyRate, setHourlyRate] = useState('');
   const [hours, setHours] = useState('');
-  const [expectedHours, setExpectedHours] = useState('');
   const [pricePerSqFt, setPricePerSqFt] = useState('');
   const [sqFt, setSqFt] = useState('');
   const [selectedType, setSelectedType] = useState<string | null>(null);
@@ -176,7 +175,7 @@ const PostJob = ({route}: any) => {
   const currentEditSignature = jobEditSignature({
     title: jobTitle, description: Description, type: selectedType, remarks,
     location: userLocation, dueDate: date ? moment(date).format('YYYY-MM-DD  HH:mm A') : null,
-    budgetType, budget, hourlyRate, hours, pricePerSqFt, sqFt, expectedHours,
+    budgetType, budget, hourlyRate, hours, pricePerSqFt, sqFt,
   });
   const unchangedEdit = !!jobId && !repost &&
     (savedEditSignature === null || savedEditSignature === currentEditSignature);
@@ -234,15 +233,6 @@ const PostJob = ({route}: any) => {
       return;
     }
 
-    const expectedDuration = parseExpectedHours(expectedHours);
-    if (expectedDuration === null) {
-      showToast({
-        type: 'info',
-        title: 'Expected duration required',
-        message: 'Enter expected work hours greater than 0 and up to 12 (e.g. 2.5).',
-      });
-      return;
-    }
     if (!Number.isFinite(date.getTime())) {
       showToast({type: 'info', title: 'Job schedule', message: 'Select a valid date and time.'});
       return;
@@ -276,7 +266,6 @@ const PostJob = ({route}: any) => {
         // screens/invoices can tell "no budget" apart from an actual $0.
         priceRange: moneyToStored(computedBudget),
         budgetType: budgetType,
-        expectedHours: expectedDuration,
         scheduledStartAt: firestore.Timestamp.fromDate(date),
         scheduleTimeZone: savedSchedule.current?.startMs === date.getTime()
           ? savedSchedule.current.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -387,7 +376,6 @@ const PostJob = ({route}: any) => {
             dueDate: scheduledDate ? moment(scheduledDate).format('YYYY-MM-DD  HH:mm A') : null,
             budgetType: jobData?.budgetType, budget: jobData?.priceRange,
             hourlyRate: jobData?.hourlyRate, hours: jobData?.hours,
-            expectedHours: jobData?.expectedHours,
             pricePerSqFt: jobData?.pricePerSqFt, sqFt: jobData?.sqFt,
           }));
         }
@@ -401,7 +389,6 @@ const PostJob = ({route}: any) => {
         setSelectedType(jobData?.type || null);
         setBudget(jobData?.priceRange ? `$${jobData.priceRange}` : '');
         setRemarks(jobData?.remarks || '');
-        setExpectedHours(jobData?.expectedHours == null ? '' : String(jobData.expectedHours));
 
         // Load budget type fields
         if (jobData?.budgetType) {
@@ -1001,26 +988,6 @@ const PostJob = ({route}: any) => {
                   </Text>
                 </View>
 
-                <View style={styles.card}>
-                  <View style={styles.cardHeader}>
-                    <View style={styles.serviceTypeIconBubble}>
-                      <MaterialCommunityIcons name="clock-outline" size={20} color={Colors.gradient1} />
-                    </View>
-                    <Text style={styles.cardTitle}>Expected work duration</Text>
-                  </View>
-                  <InputField
-                    placeholder="Hours, e.g. 2.5"
-                    value={expectedHours}
-                    onChangeText={setExpectedHours}
-                    type="decimal-pad"
-                    length={5}
-                    customStyle={{width: '100%'}}
-                  />
-                  {/* <Text style={styles.cardHint}>
-                    Required for every job. Enter up to 12 hours; 2.5 means 2 hours 30 minutes. This does not change your budget.
-                  </Text> */}
-                </View>
-
                 {/* Special Instructions Card */}
                 <View style={styles.card}>
                   <View style={styles.cardHeader}>
@@ -1075,10 +1042,6 @@ const PostJob = ({route}: any) => {
                           ? `${pricePerSqFt}/sqft × ${sqFt}sqft`
                           : 'Custom Budget'}
                       </Text>
-                    </View>
-                    <View style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Expected work:</Text>
-                      <Text style={styles.summaryValue}>{formatExpectedHours(expectedHours)}</Text>
                     </View>
                     <View style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Due Date:</Text>

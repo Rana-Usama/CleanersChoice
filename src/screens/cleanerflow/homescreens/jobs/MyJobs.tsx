@@ -548,7 +548,6 @@ const MyJobs = ({navigation}: any) => {
               }
               onPress2={() => {}}
               delete={false}
-              workJob={activeTab === 'active' ? {id: item.id, eligible: item.status === 'confirmed'} : undefined}
               footer={
                 activeTab === 'completed' && !invoicedJobIds.has(item.id) ? (
                   <View style={styles.completedFooter}>

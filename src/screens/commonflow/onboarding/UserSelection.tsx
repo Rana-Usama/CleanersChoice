@@ -29,6 +29,11 @@ const UserSelection: React.FC = ({navigation}: any) => {
     navigation.navigate('SignUp');
   };
 
+  // Team Time Clock: employees sign up, then join their company with a code.
+  const handleEmployee = () => {
+    dispatch(setUserFlow('Employee'));
+    navigation.navigate('SignUp');
+  };
   const handleGuest = () => {
     dispatch(setUserFlow('Guest'));
     navigation.reset({
@@ -67,6 +72,14 @@ const UserSelection: React.FC = ({navigation}: any) => {
             title="Business Owner / Cleaner"
             onPress={handleNext2}
             icon={Icons.owner}
+          />
+        </View>
+        <View
+          style={[styles.selectionContainer, {marginTop: RFPercentage(2.5)}]}>
+          <SelectionButton
+            title="Employee / Join My Team"
+            onPress={handleEmployee}
+            icon={Icons.employee}
           />
         </View>
 

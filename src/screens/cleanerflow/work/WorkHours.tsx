@@ -19,10 +19,8 @@ import {
 import {useWorkSessions} from '../../../components/work/WorkSessionProvider';
 import {useWorkMonthlyReport} from '../../../hooks/useWorkMonthlyReport';
 import {getMonthLabel} from '../../../services/earningsService';
-import {
-  recordEarned,
-  workCurrency,
-} from '../../../services/workMonthlyReport';
+import {recordEarned, workCurrency} from '../../../services/workMonthlyReport';
+import {SHOW_WORK_EARNINGS} from '../../../utils/workFeatures';
 import type {MonthWorkRecord} from '../../../services/workMonthlyReport';
 import {Colors, Fonts} from '../../../constants/Themes';
 import {cachedDateFormatter} from '../../../utils/intlCache';
@@ -47,9 +45,11 @@ const clock = (time: number, timeZone: string) =>
 
 /** "17 Oct", in the record's own reporting zone. */
 const dayMonth = (time: number, timeZone: string) =>
-  cachedDateFormatter('en-GB', {timeZone, day: 'numeric', month: 'short'}).format(
-    new Date(time),
-  );
+  cachedDateFormatter('en-GB', {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(time));
 
 const workedMs = (item: MonthWorkRecord) =>
   item.confirmedMs || item.pendingMs || item.runningMs || 0;
@@ -263,7 +263,10 @@ const WorkHours = ({
                           </Text>
                           <Text style={styles.rowSub} numberOfLines={1}>
                             {day === null
-                              ? `${dayMonth(item.session.startedAt, zone)} · ${range}`
+                              ? `${dayMonth(
+                                  item.session.startedAt,
+                                  zone,
+                                )} · ${range}`
                               : range}
                           </Text>
                         </View>
@@ -272,13 +275,15 @@ const WorkHours = ({
                             {formatWorkDuration(workedMs(item))}
                           </Text>
                           <Text style={styles.rowMoney}>
-                            {earned !== null
+                            {SHOW_WORK_EARNINGS && earned !== null
                               ? workCurrency(earned)
                               : item.pendingMs > 0
                               ? 'Needs review'
                               : item.runningMs > 0
                               ? 'Running'
-                              : '—'}
+                              : SHOW_WORK_EARNINGS
+                              ? '—'
+                              : ''}
                           </Text>
                         </View>
                       </TouchableOpacity>

@@ -13,6 +13,14 @@ let mockRecordError: any;
 const mockJobs = jest.fn();
 const mockHistory = jest.fn();
 const mockOriginal = jest.fn();
+// Earnings are hidden in the release build (SHOW_WORK_EARNINGS = false); these
+// suites cover both settings, earnings shown by default.
+let mockShowEarnings = true;
+jest.mock('../src/utils/workFeatures', () => ({
+  get SHOW_WORK_EARNINGS() {
+    return mockShowEarnings;
+  },
+}));
 jest.mock('../src/components/work/WorkSessionProvider', () => ({
   useWorkSessions: () => mockWork,
 }));
@@ -65,6 +73,7 @@ const screenText = () =>
     .map(item => JSON.stringify(item.props.children))
     .join(' ');
 beforeEach(() => {
+  mockShowEarnings = true;
   jest.useFakeTimers().setSystemTime(NOW);
   jest.clearAllMocks();
   mockUid = 'cleaner';
@@ -280,8 +289,9 @@ it('keeps pending estimates separate, then exposes correction and preserves orig
     mockRecordListener({...record('confirmed'), revision: 2});
   });
   expect(screenText()).toContain('1h 0m');
+  // The edit-history list is hidden; the original times show as one line.
   expect(screenText()).toContain('Originally recorded');
-  expect(screenText()).toContain('Corrected start');
+  expect(screenText()).toContain('Unchanged');
   await press('Correct record');
   expect(mockWork.edit).toHaveBeenCalledWith(
     expect.objectContaining({revision: 2}),
@@ -304,28 +314,10 @@ it('removes private detail and history content when access is denied', async () 
   expect(screenText()).toContain('Could not load this work record');
 });
 
-it('shows and edits a total on general-work details and displays amount history', async () => {
+it('shows and edits a total on general-work details', async () => {
   const saved = {...record('confirmed'), expectedEarnings: 120};
-  mockHistory.mockResolvedValue({
-    events: [
-      {
-        id: 'money',
-        action: 'editEarnings',
-        actorId: 'cleaner',
-        at: NOW,
-        before: saved,
-        after: saved,
-        beforeExpectedEarnings: 100,
-        afterExpectedEarnings: 120,
-      },
-    ],
-    cursor: null,
-    hasMore: false,
-  });
   await details(saved);
   expect(screenText()).toContain('$120.00');
-  expect(screenText()).toContain('$100.00');
-  expect(screenText()).toContain('Earnings updated');
   expect(screenText()).not.toContain('$25.00/hr');
   await press('Edit earnings');
   expect(mockWork.editEarnings).toHaveBeenCalledWith(saved);
@@ -408,6 +400,22 @@ it('drops a folded amount instead of saving it hidden', async () => {
       accessibilityLabel: 'Total amount for this work',
     }),
   ).toHaveLength(0);
+  await press('Save pending record');
+  expect(mockWork.saveManual.mock.calls[0][0]).not.toHaveProperty(
+    'expectedEarnings',
+  );
+});
+
+it('hides amounts, the pay card and the amount field when earnings are hidden', async () => {
+  mockShowEarnings = false;
+  await details({...record('confirmed'), expectedEarnings: 120});
+  expect(screenText()).toContain('1h 0m');
+  expect(screenText()).not.toContain("How it's paid");
+  expect(screenText()).not.toContain('$');
+  expect(screenText()).not.toContain('Edit earnings');
+  await act(async () => renderer.unmount());
+  await manual();
+  expect(screenText()).not.toContain('+ Amount');
   await press('Save pending record');
   expect(mockWork.saveManual.mock.calls[0][0]).not.toHaveProperty(
     'expectedEarnings',

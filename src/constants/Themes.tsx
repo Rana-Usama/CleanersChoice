@@ -297,6 +297,7 @@ export const Colors: {[key: string]: string} = {
 export const Icons: {[key: string]: any} = {
   customer: require('../assets/icons/customer.png'),
   owner: require('../assets/icons/owner.png'),
+  employee: require('../assets/icons/employee.png'),
   edit: require('../assets/icons/Edit-Icon.png'),
   home: require('../assets/icons/homeActive.png'),
   msg: require('../assets/icons/msg.png'),

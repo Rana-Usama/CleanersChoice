@@ -34,6 +34,7 @@ import Backarrow from '../../../assets/svg/Backarrow';
 import BlueStars from '../../../assets/svg/BlueStars';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {resolveCleanerRoute} from '../../../utils/cleanerRoute';
+import {resolveEmployeeRoute} from '../../../utils/employeeRoute';
 
 const {width: screenWidth} = Dimensions.get('window');
 
@@ -136,11 +137,16 @@ const SignIn: React.FC = () => {
         | 'CompleteBusinessInfo'
         | 'Premium'
         | 'WorkTracking'
+        | 'JoinCompany'
+        | 'EmployeeHome'
         | 'Home' = 'Home';
       if (userRole === 'Cleaner') {
         // Instructions → paywall → dashboard. `userData` is already in hand
         // here, so resolving costs no extra read.
         nextRoute = resolveCleanerRoute(userData);
+      } else if (userRole === 'Employee') {
+        // No paywall: join a company with a code, or go straight to work.
+        nextRoute = resolveEmployeeRoute(userData);
       }
 
       showToast({

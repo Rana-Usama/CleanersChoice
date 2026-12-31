@@ -34,8 +34,7 @@ import {showToast} from '../../../utils/ToastMessage';
 import CustomModal from '../../../components/CustomModal';
 import ModalWrapper from '../../../components/ModalWrapper';
 import {useAppAlert} from '../../../components/AlertProvider';
-import {formatExpectedHours, getJobScheduledStart} from '../../../utils/workTiming';
-import {WorkClockPanel} from '../../../components/work/WorkClockPanel';
+import {getJobScheduledStart} from '../../../utils/workTiming';
 import {useWorkSessions} from '../../../components/work/WorkSessionProvider';
 import {formatMoney, parseMoney, parseQuantity} from '../../../utils/money';
 import ReportJobSheet from '../../../components/ReportJobSheet';
@@ -979,9 +978,6 @@ const JobDetails = ({route, navigation}: any) => {
           {useNativeDriver: false},
         )}
         scrollEventThrottle={16}>
-        {userData?.role === 'Cleaner' && (
-          <WorkClockPanel jobId={item.id} jobEligible={isConfirmed && jobStatus === 'confirmed'} />
-        )}
         <View style={styles.headerSummary}>
           <Text style={styles.jobTitle} numberOfLines={2}>
             {item.title}
@@ -1064,10 +1060,6 @@ const JobDetails = ({route, navigation}: any) => {
             </View>
           </View>
         </View>
-
-        <InfoCard title="Expected work duration" icon="clock-outline">
-          <Text style={styles.descriptionText}>{formatExpectedHours(item.expectedHours)}</Text>
-        </InfoCard>
 
         {/* Job Description Card */}
         <InfoCard title="Job Description" icon="text-box-outline">

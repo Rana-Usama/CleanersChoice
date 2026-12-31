@@ -30,6 +30,7 @@ import {
   HOUR_MS,
 } from '../../../../functions/src/workSessions/model';
 import {isValidTimeZone} from '../../../utils/intlCache';
+import {SHOW_WORK_EARNINGS} from '../../../utils/workFeatures';
 
 const ManualWorkEntry = ({
   navigation,
@@ -50,7 +51,7 @@ const ManualWorkEntry = ({
   const [nameTouched, setNameTouched] = useState(false);
   const generation = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
- 
+
   const revealBottom = () => {
     const reveal = () => scrollRef.current?.scrollToEnd({animated: true});
     const shown = Keyboard.addListener('keyboardDidShow', () => {
@@ -105,6 +106,8 @@ const ManualWorkEntry = ({
     ? pendingManual.expectedEarnings?.toFixed(2) ?? ''
     : expectedEarnings;
   const general = !pendingManual?.jobId;
+  // The amount field belongs to earnings; hidden with them.
+  const amountAllowed = SHOW_WORK_EARNINGS && general;
   const displayedName = pendingManual
     ? pendingManual.workName || 'Saved work'
     : workName;
@@ -120,7 +123,7 @@ const ManualWorkEntry = ({
   );
   const validation = nameError || amountError || intervalError;
   const locked = work.busy || work.pending;
- 
+
   const checks = [
     {
       label: 'End is after start',
@@ -203,7 +206,7 @@ const ManualWorkEntry = ({
       `Within the last ${work.config.manualEntryMaxAgeDays} days · under ${work.config.hardCapHours} hours`;
   const ruleOk = !failed.length && !intervalError;
   const showAmount =
-    general && (amountOpen || (!!pendingManual && !!displayedAmount));
+    amountAllowed && (amountOpen || (!!pendingManual && !!displayedAmount));
   const showNote = noteOpen || (!!pendingManual && !!displayed.note);
   const ghost = (label: string, open: boolean, toggle: () => void) => (
     <TouchableOpacity
@@ -297,7 +300,7 @@ const ManualWorkEntry = ({
       />
 
       <View style={q.ghostRow}>
-        {general &&
+        {amountAllowed &&
           ghost('Amount', showAmount, () => {
             if (showAmount) {
               setExpectedEarnings('');

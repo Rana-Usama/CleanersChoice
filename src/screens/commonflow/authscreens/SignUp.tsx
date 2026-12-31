@@ -89,6 +89,9 @@ const SignUp: React.FC = ({navigation}: any) => {
   // The membership terms describe the Premium subscription, the job list and
   // the invoicing tools — all cleaner-only, so customers never see them.
   const isCleaner = userFlow?.userFlow === 'Cleaner';
+  // Employees use the customer-style form (no business fields, no paywall)
+  // but give their real name, because their manager sees it on their hours.
+  const isEmployee = userFlow?.userFlow === 'Employee';
   const [termsSheetVisible, setTermsSheetVisible] = useState(false);
   const [showGalleryPermissionSheet, setShowGalleryPermissionSheet] =
     useState(false);
@@ -122,7 +125,11 @@ const SignUp: React.FC = ({navigation}: any) => {
       .string()
       .trim()
       .required(
-        isCleaner ? 'Service / business name is required' : 'Username is required',
+        isCleaner
+          ? 'Service / business name is required'
+          : isEmployee
+          ? 'Your full name is required'
+          : 'Username is required',
       ),
     email: yup.string().email('Invalid email').required('Email is required'),
     phone: isCleaner
@@ -278,6 +285,11 @@ const SignUp: React.FC = ({navigation}: any) => {
         message: 'Signed Up successfully',
       });
 
+      if (isEmployee) {
+        // Nothing else to set up: the employee joins a company with a code.
+        navigation.reset({index: 0, routes: [{name: 'JoinCompany'}]});
+        return;
+      }
       // A brand-new cleaner has not accepted the instructions yet, so they
       // always start there — the paywall comes after.
       navigation.navigate(
@@ -401,7 +413,11 @@ const SignUp: React.FC = ({navigation}: any) => {
                         ]}>
                         <TextInput
                           placeholder={
-                            isCleaner ? 'Service / Business Name' : 'Username'
+                            isCleaner
+                              ? 'Service / Business Name'
+                              : isEmployee
+                              ? 'Your Full Name'
+                              : 'Username'
                           }
                           placeholderTextColor={Colors.placeholderColor}
                           onChangeText={handleChange('name')}
@@ -413,6 +429,10 @@ const SignUp: React.FC = ({navigation}: any) => {
                       </View>
                       {touched.name && errors.name ? (
                         <Text style={styles.errorText}>{errors.name}</Text>
+                      ) : isEmployee ? (
+                        <Text style={[styles.fieldHint, styles.nameHint]}>
+                          Your manager sees this name on your hours.
+                        </Text>
                       ) : null}
 
                       <View
@@ -778,6 +798,10 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.fontMedium,
     color: Colors.gray800,
     marginLeft: RFPercentage(0.45),
+  },
+  nameHint: {
+    marginTop: RFPercentage(0.6),
+    marginBottom: 0,
   },
   fieldHint: {
     fontSize: RFPercentage(1.5),

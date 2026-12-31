@@ -89,7 +89,7 @@ it('previews a quick duration but only saves after explicit confirmation', async
     }),
   );
 });
-it('requires a correction reason and gives discard a separate explicit action', async () => {
+it('requires a correction reason before saving corrected times', async () => {
   await open(true);
   await press('Save corrected times');
   expect(save).not.toHaveBeenCalled();
@@ -101,11 +101,6 @@ it('requires a correction reason and gives discard a separate explicit action', 
   expect(save).toHaveBeenCalledWith(
     expect.objectContaining({note: 'Corrected finish', discard: false}),
   );
-  save.mockClear();
-  await press('Discard this record instead');
-  expect(save).not.toHaveBeenCalled();
-  await press('Discard record');
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({discard: true}));
 });
 it('opens a discard confirmation without saving until the cleaner confirms', async () => {
   await open();

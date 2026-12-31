@@ -8,6 +8,14 @@ let mockMonthly: any;
 let mockWork: any;
 const mockNavigate = jest.fn();
 const mockUseMonthly = jest.fn();
+// Earnings are hidden in the release build (SHOW_WORK_EARNINGS = false); these
+// suites cover both settings, earnings shown by default.
+let mockShowEarnings = true;
+jest.mock('../src/utils/workFeatures', () => ({
+  get SHOW_WORK_EARNINGS() {
+    return mockShowEarnings;
+  },
+}));
 jest.mock('../src/components/work/WorkSessionProvider', () => ({
   useWorkSessions: () => mockWork,
 }));
@@ -135,6 +143,7 @@ const press = async (label: string) => {
   });
 };
 beforeEach(() => {
+  mockShowEarnings = true;
   jest.clearAllMocks();
   mockWork = {now: NOW, uid: 'cleaner'};
   mockMonthly = {
@@ -256,4 +265,18 @@ it('narrows the list to a tapped calendar day and back to the whole month', asyn
   // A day with no work says so instead of showing an empty card.
   await pressLabel('21 October 2026, no work');
   expect(texts()).toContain('No work recorded on this day.');
+});
+
+it('shows hours without any amounts when earnings are hidden', async () => {
+  mockShowEarnings = false;
+  await open();
+  expect(texts()).toContain('1h 0m');
+  expect(texts()).not.toContain('$');
+  await act(async () => {
+    renderer.update(<WorkMonthlyDashboard />);
+  });
+  expect(texts()).toContain('Hours');
+  expect(texts()).toContain('To review');
+  expect(texts()).not.toContain('Earned');
+  expect(texts()).not.toContain('$');
 });

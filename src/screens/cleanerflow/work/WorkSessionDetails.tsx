@@ -23,6 +23,7 @@ import {useWorkSessions} from '../../../components/work/WorkSessionProvider';
 import {workCurrency} from '../../../services/workMonthlyReport';
 import {Colors, Fonts} from '../../../constants/Themes';
 import {HOUR_MS} from '../../../../functions/src/workSessions/model';
+import {SHOW_WORK_EARNINGS} from '../../../utils/workFeatures';
 import {
   getOriginalWorkSessionEvent,
   getWorkSessionHistoryPage,
@@ -244,20 +245,27 @@ const WorkSessionDetails = ({
       (status === 'confirmed' || status === 'needsReview')
     ? (shownMs / HOUR_MS) * rate
     : null;
-  const moneyLine =
-    status === 'discarded'
+  const moneyLine = !SHOW_WORK_EARNINGS
+    ? status === 'discarded'
       ? 'not counted'
       : status === 'active'
       ? 'running · not counted'
-      : amount !== null
-      ? `${workCurrency(amount)} ${
-          status === 'needsReview' ? 'once confirmed' : 'earned'
-        }`
       : status === 'needsReview'
       ? 'not counted yet'
-      : linked && !hourlyPay
-      ? 'paid with the job'
-      : '';
+      : ''
+    : status === 'discarded'
+    ? 'not counted'
+    : status === 'active'
+    ? 'running · not counted'
+    : amount !== null
+    ? `${workCurrency(amount)} ${
+        status === 'needsReview' ? 'once confirmed' : 'earned'
+      }`
+    : status === 'needsReview'
+    ? 'not counted yet'
+    : linked && !hourlyPay
+    ? 'paid with the job'
+    : '';
   const railColor =
     status === 'needsReview'
       ? Colors.amber500
@@ -511,82 +519,84 @@ const WorkSessionDetails = ({
           {!!work.error && <Text style={styles.error}>{work.error}</Text>}
 
           {/* ---- how it's paid, as the sum it is ---------------------- */}
-          <View style={[d.card, d.payCard]}>
-            <Text style={d.cardTitle}>How it's paid</Text>
-            {!linked ? (
-              <>
-                <View style={d.payRow}>
-                  <Text style={d.payFormula}>Total for this work</Text>
-                  <Text style={[d.payAmount, amount === null && d.payUnset]}>
-                    {amount !== null ? workCurrency(amount) : 'Not set'}
+          {SHOW_WORK_EARNINGS && (
+            <View style={[d.card, d.payCard]}>
+              <Text style={d.cardTitle}>How it's paid</Text>
+              {!linked ? (
+                <>
+                  <View style={d.payRow}>
+                    <Text style={d.payFormula}>Total for this work</Text>
+                    <Text style={[d.payAmount, amount === null && d.payUnset]}>
+                      {amount !== null ? workCurrency(amount) : 'Not set'}
+                    </Text>
+                  </View>
+                  <Text style={d.sub}>
+                    {session.status === 'discarded'
+                      ? 'This record is discarded and contributes no earnings.'
+                      : 'Counts once, after the hours are confirmed.'}
                   </Text>
-                </View>
-                <Text style={d.sub}>
-                  {session.status === 'discarded'
-                    ? 'This record is discarded and contributes no earnings.'
-                    : 'Counts once, after the hours are confirmed.'}
-                </Text>
-                {session.status !== 'discarded' && (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={work.busy || work.pending}
-                    onPress={() => {
-                      void work.editEarnings(session);
-                    }}
-                    style={d.editLink}>
-                    <MaterialCommunityIcons
-                      name="pencil-outline"
-                      size={15}
-                      color={Colors.gradient1}
-                    />
-                    <Text style={d.editLinkText}>Edit earnings</Text>
-                  </TouchableOpacity>
-                )}
-              </>
-            ) : hourlyPay && rate !== null ? (
-              <>
-                <View style={d.payRow}>
-                  <Text style={d.payFormula}>
-                    {formatWorkDuration(shownMs)} × ${rate.toFixed(2)}/hr
+                  {session.status !== 'discarded' && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      disabled={work.busy || work.pending}
+                      onPress={() => {
+                        void work.editEarnings(session);
+                      }}
+                      style={d.editLink}>
+                      <MaterialCommunityIcons
+                        name="pencil-outline"
+                        size={15}
+                        color={Colors.gradient1}
+                      />
+                      <Text style={d.editLinkText}>Edit earnings</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              ) : hourlyPay && rate !== null ? (
+                <>
+                  <View style={d.payRow}>
+                    <Text style={d.payFormula}>
+                      {formatWorkDuration(shownMs)} × ${rate.toFixed(2)}/hr
+                    </Text>
+                    <Text style={d.payAmount}>
+                      {amount !== null ? workCurrency(amount) : '—'}
+                    </Text>
+                  </View>
+                  <Text style={d.sub}>
+                    {session.paySnapshot.rateSource === 'job'
+                      ? 'Hourly job rate'
+                      : 'Your default rate'}
+                    , saved at clock-in.
                   </Text>
-                  <Text style={d.payAmount}>
-                    {amount !== null ? workCurrency(amount) : '—'}
+                </>
+              ) : hourlyPay ? (
+                <>
+                  <View style={d.payRow}>
+                    <Text style={d.payFormula}>No rate saved</Text>
+                    <Text style={[d.payAmount, d.payUnset]}>—</Text>
+                  </View>
+                  <Text style={[d.sub, {color: Colors.amberDarkText}]}>
+                    No rate was saved at clock-in, so these hours are not
+                    valued. Set a default hourly rate to value future sessions.
                   </Text>
-                </View>
-                <Text style={d.sub}>
-                  {session.paySnapshot.rateSource === 'job'
-                    ? 'Hourly job rate'
-                    : 'Your default rate'}
-                  , saved at clock-in.
-                </Text>
-              </>
-            ) : hourlyPay ? (
-              <>
-                <View style={d.payRow}>
-                  <Text style={d.payFormula}>No rate saved</Text>
-                  <Text style={[d.payAmount, d.payUnset]}>—</Text>
-                </View>
-                <Text style={[d.sub, {color: Colors.amberDarkText}]}>
-                  No rate was saved at clock-in, so these hours are not valued.
-                  Set a default hourly rate to value future sessions.
-                </Text>
-              </>
-            ) : (
-              <>
-                <View style={d.payRow}>
-                  <Text style={d.payFormula}>
-                    {basis === 'sqft' ? 'Per square foot' : 'Fixed price'}
+                </>
+              ) : (
+                <>
+                  <View style={d.payRow}>
+                    <Text style={d.payFormula}>
+                      {basis === 'sqft' ? 'Per square foot' : 'Fixed price'}
+                    </Text>
+                    <Text style={[d.payAmount, d.payUnset]}>
+                      Paid with the job
+                    </Text>
+                  </View>
+                  <Text style={d.sub}>
+                    Fixed-price earnings belong to the completed job.
                   </Text>
-                  <Text style={[d.payAmount, d.payUnset]}>
-                    Paid with the job
-                  </Text>
-                </View>
-                <Text style={d.sub}>
-                  Fixed-price earnings belong to the completed job.
-                </Text>
-              </>
-            )}
-          </View>
+                </>
+              )}
+            </View>
+          )}
 
           {/* ---- original record, one honest line ---------------------- */}
           <View style={[d.card, d.workRow]}>

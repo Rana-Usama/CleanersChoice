@@ -52,10 +52,15 @@ import AdminDashboard from '../screens/adminflow/AdminDashboard';
 import AdminActiveJobs from '../screens/adminflow/AdminActiveJobs';
 import AdminCleanerServices from '../screens/adminflow/AdminCleanerServices';
 import AdminReports from '../screens/adminflow/AdminReports';
+import JoinCompany from '../screens/employeeflow/JoinCompany';
+import EmployeeHome from '../screens/employeeflow/EmployeeHome';
+import Team from '../screens/cleanerflow/team/Team';
+import AddEmployee from '../screens/cleanerflow/team/AddEmployee';
 import {Customer} from '../types/customer';
 import {navigationRef} from '../utils/navigationRef';
 import {flushPendingNotification} from '../utils/notificationNavigation';
 import {resolveCleanerRoute} from '../utils/cleanerRoute';
+import {employeeRedirect, resolveEmployeeRoute} from '../utils/employeeRoute';
 import {hasActiveSubscriptionAccess} from '../utils/cleanerVisibility';
 import WorkTracking from '../screens/cleanerflow/work/WorkTracking';
 import WorkHours from '../screens/cleanerflow/work/WorkHours';
@@ -135,6 +140,10 @@ export type RootStackParamList = {
     | {initialFilter?: 'all' | 'active' | 'overdue' | 'expired'}
     | undefined;
   AdminReports: undefined;
+  JoinCompany: {removed?: boolean} | undefined;
+  EmployeeHome: undefined;
+  Team: undefined;
+  AddEmployee: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -162,6 +171,21 @@ const StackNavigator: React.FC = () => {
     }
   }, [navReady, isLoading, workUser, hasWorkHistory, manualAvailable, workNow]);
   useEffect(() => {enforceWorkAccess();}, [enforceWorkAccess]);
+
+  // Employees: follow the live `companyId` (removed / joined elsewhere) and
+  // keep them off cleaner and customer screens. See utils/employeeRoute.ts.
+  const enforceEmployeeAccess = useCallback(() => {
+    if (!navReady || isLoading) return;
+    const redirect = employeeRedirect(workUser, navigationRef.getCurrentRoute()?.name);
+    if (redirect) {
+      navigationRef.reset({index: 0, routes: [redirect]});
+    }
+  }, [navReady, isLoading, workUser]);
+  useEffect(() => {enforceEmployeeAccess();}, [enforceEmployeeAccess]);
+  const onNavigationStateChange = useCallback(() => {
+    enforceWorkAccess();
+    enforceEmployeeAccess();
+  }, [enforceWorkAccess, enforceEmployeeAccess]);
 
   useEffect(() => {
     const fetchCredentialsAndUserData = async () => {
@@ -213,6 +237,8 @@ const StackNavigator: React.FC = () => {
 
   if (email && password && userData?.role === 'Customer') {
     initialRoute = 'Home';
+  } else if (email && password && userData?.role === 'Employee') {
+    initialRoute = resolveEmployeeRoute(userData);
   } else if (
     email &&
     password &&
@@ -230,7 +256,7 @@ const StackNavigator: React.FC = () => {
   return (
     <NavigationContainer
       ref={navigationRef}
-      onStateChange={enforceWorkAccess}
+      onStateChange={onNavigationStateChange}
       onReady={() => setNavReady(true)}>
       {isLoading ? (
         <Decider />
@@ -308,6 +334,10 @@ const StackNavigator: React.FC = () => {
           <Stack.Screen name="ManualWorkEntry" component={ManualWorkEntry}
             options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
           <Stack.Screen name="WorkSessionDetails" component={WorkSessionDetails} />
+          {/* Team Time Clock — owner side */}
+          <Stack.Screen name="Team" component={Team} />
+          <Stack.Screen name="AddEmployee" component={AddEmployee}
+            options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
           <Stack.Screen
             name="CleanerIntroVideo"
             component={CleanerIntroVideo}
@@ -338,6 +368,18 @@ const StackNavigator: React.FC = () => {
               component={AdminCleanerServices}
             />
             <Stack.Screen name="AdminReports" component={AdminReports} />
+
+            {/* ----------------- Employee Flow (Team Time Clock) ---------------- */}
+            <Stack.Screen
+              name="JoinCompany"
+              component={JoinCompany}
+              options={{animation: 'fade', gestureEnabled: false}}
+            />
+            <Stack.Screen
+              name="EmployeeHome"
+              component={EmployeeHome}
+              options={{animation: 'fade', gestureEnabled: false}}
+            />
           </Stack.Navigator>
         )}
       </NavigationContainer>

@@ -103,7 +103,11 @@ service cloud.firestore {
           'visibilityGraceReason',
           'admin',
           'accountStatus',
-          'role'
+          'role',
+          // Team Time Clock: set/cleared only by teamOperation (acceptInvite,
+          // removeEmployee, leaveCompany). A client-written companyId would
+          // let anyone attach themselves to a company without an invite.
+          'companyId'
         ];
       }
 
@@ -140,8 +144,12 @@ service cloud.firestore {
 
       // `role` and `admin` are locked against updates, but must be settable ON
       // sign-up (SignUp.tsx writes the whole document with `.set()`), when
-      // there is no prior document to diff against.
-      allow create: if isSelf(userId);
+      // there is no prior document to diff against. The role must be one of
+      // the three app roles, and nobody may create themselves already inside
+      // a company.
+      allow create: if isSelf(userId)
+        && request.resource.data.get('role', '') in ['Customer', 'Cleaner', 'Employee']
+        && !('companyId' in request.resource.data);
 
       allow update: if isSelf(userId) && !touchesLockedFields();
 
@@ -265,6 +273,42 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ───────────────────────────────────────────────────────────────────────
+    //  Team Time Clock — Companies, Members, CompanyInvites
+    //
+    //  Every write goes through the `teamOperation` function (Admin SDK), so
+    //  the app can only READ here. The company id is the owner's uid.
+    //    • Owner: reads their company, every member and their own invites.
+    //    • Employee: reads the company while active, and only their own
+    //      member row (also after removal, so the app can explain it).
+    // ───────────────────────────────────────────────────────────────────────
+    function isActiveMember(companyId) {
+      let member = /databases/$(database)/documents/Companies/$(companyId)/Members/$(request.auth.uid);
+      return exists(member) && get(member).data.get('status', '') == 'active';
+    }
+
+    match /Companies/{companyId} {
+      allow get: if signedIn() && (isSelf(companyId) || isActiveMember(companyId));
+      allow list, write: if false;
+
+      match /Members/{memberId} {
+        allow get: if signedIn() && (isSelf(companyId) || isSelf(memberId));
+        allow list: if signedIn() && isSelf(companyId);
+        allow write: if false;
+      }
+    }
+
+    // Invite codes are the join secret: only the owning company may read them.
+    // Employees check a code through teamOperation (previewInvite) instead.
+    match /CompanyInvites/{code} {
+      allow read: if signedIn() && resource.data.companyId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /TeamOperations/{uid}/{document=**} {
+      allow read, write: if false;
+    }
+
     // Cleaners browse `status == 'active'` postings; customers manage their own.
     // `Jobs.jobId` is the POSTING CUSTOMER'S uid, not the document id.
     match /Jobs/{jobId} {
@@ -285,21 +329,30 @@ service cloud.firestore {
     // A user may only read notifications addressed to them. Writes stay open to
     // signed-in users because the app sends notifications client-side.
     match /Notifications/{notificationId} {
-      function reservedWorkNotice() {
+      // Server-only notices (work-session review, team join): the app may
+      // only read them and flip `read`, never create or rewrite one.
+      function reservedTypes() {
+        return ['work_session_review', 'team_member_joined'];
+      }
+      function reservedId() {
         return notificationId.matches('work-session-review-.*')
-          || resource.data.get('type', '') == 'work_session_review';
+          || notificationId.matches('team-join-.*');
+      }
+      function reservedWorkNotice() {
+        return reservedId()
+          || resource.data.get('type', '') in reservedTypes();
       }
       allow get, list: if signedIn()
         && resource.data.get('toUserId', '') == request.auth.uid;
       allow create: if signedIn()
-        && request.resource.data.get('type', '') != 'work_session_review'
-        && !notificationId.matches('work-session-review-.*');
+        && !(request.resource.data.get('type', '') in reservedTypes())
+        && !reservedId();
       allow update: if signedIn()
         && resource.data.get('toUserId', '') == request.auth.uid
         && (reservedWorkNotice()
           ? (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
             && request.resource.data.get('read', false) is bool)
-          : request.resource.data.get('type', '') != 'work_session_review');
+          : !(request.resource.data.get('type', '') in reservedTypes()));
       allow delete: if signedIn()
         && resource.data.get('toUserId', '') == request.auth.uid;
     }

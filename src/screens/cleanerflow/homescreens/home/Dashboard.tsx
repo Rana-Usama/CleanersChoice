@@ -51,7 +51,8 @@ import {Invoice} from '../../../../types/invoice';
 import {buildAnnualEarningsSummary} from '../../../../services/earningsService';
 import {useAppleReceiptRefresh} from '../../../../hooks/useAppleReceiptRefresh';
 import {WorkMonthlyDashboard} from '../../../../components/work/WorkMonthlyDashboard';
-import {WorkTodayJobs} from '../../../../components/work/WorkTodayJobs';
+import {WorkClockCard} from '../../../../components/work/WorkClockCard';
+import {TeamDashboardCard} from '../../../../components/team/TeamDashboardCard';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -600,9 +601,10 @@ const Dashboard: React.FC = ({navigation}: any) => {
         </LinearGradient>
 
         <View style={d.body}>
-          {/* ---- today + month (variant A) ----------------------------- */}
-          <WorkTodayJobs />
+          {/* ---- time clock + month ---------------------------------- */}
+          <WorkClockCard />
           <WorkMonthlyDashboard />
+          <TeamDashboardCard />
 
           <TouchableOpacity
             accessibilityRole="button"

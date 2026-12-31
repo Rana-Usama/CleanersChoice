@@ -181,6 +181,45 @@ it('queues a named clock-in and retries the exact name, timezone and planned end
   expect(context.pending).toBe(false);
 });
 
+it('clocks in with one tap: no dialog, no job, name, amount or planned finish', async () => {
+  mockSessions = [];
+  await act(async () => {mockSubscription?.([]);});
+  mockStorage.set('work-reporting-zone:cleaner', 'America/New_York');
+  mockOperate.mockResolvedValueOnce({sessionId: 'shift', status: 'active'});
+  let started = false;
+  await act(async () => {started = await context.clockIn();});
+  expect(started).toBe(true);
+  expect(mockOperate).toHaveBeenCalledTimes(1);
+  const request = mockOperate.mock.calls[0][0];
+  expect(request).toMatchObject({action: 'clockIn', jobId: null, reportingTimeZone: 'America/New_York'});
+  for (const key of ['workName', 'expectedEarnings', 'plannedFinishAt', 'startedAt']) {
+    expect(request).not.toHaveProperty(key);
+  }
+  expect(mockDialog.state).toBeNull();
+});
+
+it('does not clock in a second time while a session is already running', async () => {
+  let started = true;
+  await act(async () => {started = await context.clockIn();});
+  expect(started).toBe(false);
+  expect(mockOperate).not.toHaveBeenCalled();
+});
+
+it('keeps an offline clock-in for retry and resends the identical request', async () => {
+  mockSessions = [];
+  await act(async () => {mockSubscription?.([]);});
+  mockOperate.mockRejectedValueOnce(new Error('timeout'));
+  let started = true;
+  await act(async () => {started = await context.clockIn();});
+  expect(started).toBe(false);
+  expect(context.pending).toBe(true);
+  const original = mockOperate.mock.calls[0][0];
+  mockOperate.mockResolvedValueOnce({sessionId: 'shift', status: 'active'});
+  await act(async () => {await context.retry();});
+  expect(mockOperate.mock.calls[1][0]).toEqual(original);
+  expect(context.pending).toBe(false);
+});
+
 it('keeps the saved work name and original clock-in when adding a planned finish', async () => {
   mockSessions[0].workName = 'Office deep clean';
   await act(async () => {mockSubscription?.([...mockSessions]);});

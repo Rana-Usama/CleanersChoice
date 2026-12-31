@@ -6,6 +6,7 @@ import {useWorkSessions} from './WorkSessionProvider';
 import {useWorkMonthlyReport} from '../../hooks/useWorkMonthlyReport';
 import {getMonthLabel} from '../../services/earningsService';
 import {workCurrency} from '../../services/workMonthlyReport';
+import {SHOW_WORK_EARNINGS} from '../../utils/workFeatures';
 import {formatWorkDuration} from '../../utils/workSessionFlow';
 
 /** The dashboard's month card: hours, earned and records to review, tap for Work Hours. */
@@ -25,11 +26,15 @@ export const WorkMonthlyDashboard = () => {
       value: report ? formatWorkDuration(report.confirmedMs) : '—',
       color: Colors.slateText,
     },
-    {
-      label: 'Earned',
-      value: report ? workCurrency(report.earned) : '—',
-      color: '#047857',
-    },
+    ...(SHOW_WORK_EARNINGS
+      ? [
+          {
+            label: 'Earned',
+            value: report ? workCurrency(report.earned) : '—',
+            color: '#047857',
+          },
+        ]
+      : []),
     {
       label: 'To review',
       value: report ? String(report.pendingCount) : '—',
@@ -42,9 +47,9 @@ export const WorkMonthlyDashboard = () => {
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={`Work Hours & Earnings, ${getMonthLabel(
-        month.month,
-      )} ${month.year}`}
+      accessibilityLabel={`${
+        SHOW_WORK_EARNINGS ? 'Work Hours & Earnings' : 'Work Hours'
+      }, ${getMonthLabel(month.month)} ${month.year}`}
       activeOpacity={0.85}
       onPress={() => navigation.navigate('WorkHours', month)}
       style={m.card}>

@@ -20,7 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import auth from '@react-native-firebase/auth';
 import {showToast} from '../../../../utils/ToastMessage';
 import {useExitAppOnBack} from '../../../../utils/ExitApp';
-import firestore, {deleteField} from '@react-native-firebase/firestore';
+import firestore from '@react-native-firebase/firestore';
 import {EmailAuthProvider} from '@react-native-firebase/auth';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -28,6 +28,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import DeviceInfo from 'react-native-device-info';
 import moment from 'moment';
 import {clearAdminCache} from '../../../../services/adminService';
+import {signOutUser} from '../../../../utils/signOut';
 
 const Settings = ({navigation}: any) => {
   const [modalVisible, setModalVisible] = useState(false);
@@ -53,28 +54,8 @@ const Settings = ({navigation}: any) => {
   const logOut = async () => {
     setLoading(true);
     try {
-      const currentUser = auth().currentUser;
-      if (currentUser) {
-        // Must run while still signed in (rules need the uid). Best-effort:
-        // an offline / failed write must not block the user from logging out.
-        try {
-          await firestore().collection('Users').doc(currentUser.uid).update({
-            fcmToken: deleteField(),
-          });
-        } catch {
-          // Ignored — continue logging out.
-        }
-      }
-      await AsyncStorage.multiRemove(['email', 'password', 'role']);
-      clearAdminCache();
-      await AsyncStorage.setItem('logout', 'yes');
-      // End the Firebase session. Previously only local keys were cleared, so
-      // the auth session (and every live Firestore listener) survived logout.
-      // auth-state listeners (UnreadMessages, Messages, WorkSession) tear
-      // their subscriptions down on this.
-      if (auth().currentUser) {
-        await auth().signOut();
-      }
+      // Shared with the employee screens (utils/signOut.ts).
+      await signOutUser();
       showToast({
         type: 'success',
         title: 'Logged Out',

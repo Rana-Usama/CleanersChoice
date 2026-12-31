@@ -20,17 +20,12 @@ it.each([
   {location: {...original.location, latitude: 32}},
   {location: {...original.location, name: 'House'}},
   {budgetType: 'hourly', hourlyRate: '10', hours: '10'},
-  {expectedHours: 2.5},
 ])('detects an edited field: %p', change => {
   expect(jobEditSignature({...original, ...change})).not.toBe(jobEditSignature(original));
 });
 
-it('tracks duration independently from price and normalizes decimal formatting', () => {
-  expect(jobEditSignature({...original, expectedHours: '2.50'}))
-    .toBe(jobEditSignature({...original, expectedHours: 2.5}));
+it('ignores a legacy expected duration so old jobs do not look edited', () => {
   expect(jobEditSignature({...original, expectedHours: 2.5}))
-    .not.toBe(jobEditSignature({...original, expectedHours: 3}));
-  expect(jobEditSignature({...original, expectedHours: ''}))
     .toBe(jobEditSignature(original));
 });
 

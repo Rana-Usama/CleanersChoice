@@ -36,6 +36,7 @@ import {
 } from '../../utils/workSessionFlow';
 import {WorkSessionDialog, WorkDialogState} from './WorkSessionDialog';
 import {DEFAULT_WORK_SESSION_CONFIG} from '../../utils/workSessionConfig';
+import {isValidTimeZone} from '../../utils/intlCache';
 import {manualWorkAvailable} from '../../utils/workSessionEntry';
 
 type Draft = Omit<WorkSessionRequest, 'requestId'>;
@@ -56,6 +57,12 @@ type Context = {
   reminderUnavailable: boolean;
   now: number;
   start(jobId?: string): Promise<void>;
+  /**
+   * One tap, no dialog: starts a general (non-job) session now. Resolves true
+   * once the server has it; false when not allowed right now or on failure
+   * (the reason is in `error`).
+   */
+  clockIn(): Promise<boolean>;
   stop(session?: WorkSession): Promise<boolean>;
   review(session: WorkSession, discard?: boolean): Promise<boolean>;
   edit(session: WorkSession, discard?: boolean): Promise<boolean>;
@@ -581,6 +588,38 @@ export const WorkSessionProvider = ({
     }
   };
 
+  const clockIn = async (): Promise<boolean> => {
+    // Same guards as start(): one open clock session at a time, and an
+    // auto-stopped session must be resolved before a new one begins.
+    if (
+      !config?.enabled ||
+      !ready ||
+      !canStartWork(user) ||
+      current ||
+      reviews.some(s => s.source === 'clock') ||
+      pending ||
+      busy ||
+      dialog
+    ) {
+      return false;
+    }
+    try {
+      const saved = await AsyncStorage.getItem(`work-reporting-zone:${uid}`);
+      const reportingTimeZone =
+        saved && isValidTimeZone(saved) ? saved : deviceWorkTimeZone();
+      if (owner.current !== uid) {
+        return false;
+      }
+      // No job, name, amount or planned finish: the server starts the timer
+      // now and auto-stops it at the hard cap if it is never clocked out.
+      await run({action: 'clockIn', jobId: null, reportingTimeZone});
+      return true;
+    } catch {
+      // run() has already put the message in `error`.
+      return false;
+    }
+  };
+
   const beforeJobAction = async (
     jobId: string,
     action: 'complete' | 'cancel',
@@ -673,6 +712,7 @@ export const WorkSessionProvider = ({
         reminderUnavailable,
         now,
         start,
+        clockIn,
         review,
         edit,
         editEarnings,

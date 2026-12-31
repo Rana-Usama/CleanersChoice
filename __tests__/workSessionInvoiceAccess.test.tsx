@@ -12,6 +12,10 @@ jest.mock('../src/components/work/WorkSessionProvider', () => ({useWorkSessions:
 jest.mock('@react-native-firebase/auth', () => () => ({}));
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
 jest.mock('react-native-linear-gradient', () => 'Gradient');
+// InvoicePreview pads its footer with useBottomSafePadding (useSafeAreaInsets).
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
 jest.mock('react-native-responsive-fontsize', () => ({RFPercentage: (value: number) => value}));
 jest.mock('react-native-vector-icons/Feather', () => 'Icon');
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');

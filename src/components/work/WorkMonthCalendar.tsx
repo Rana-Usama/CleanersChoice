@@ -4,6 +4,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import {Colors, Fonts} from '../../constants/Themes';
 import type {WorkMonthlyReport} from '../../services/workMonthlyReport';
 import {workCurrency} from '../../services/workMonthlyReport';
+import {SHOW_WORK_EARNINGS} from '../../utils/workFeatures';
 import {formatWorkDuration} from '../../utils/workSessionFlow';
 import {cachedDateFormatter} from '../../utils/intlCache';
 import type {WorkMonth} from '../../utils/workMonth';
@@ -203,8 +204,8 @@ export const WorkMonthCalendar = ({
         <View style={styles.spacer} />
         {!!report && (
           <Text style={styles.total}>
-            {formatWorkDuration(report.confirmedMs)} ·{' '}
-            {workCurrency(report.earned)}
+            {formatWorkDuration(report.confirmedMs)}
+            {SHOW_WORK_EARNINGS ? ` · ${workCurrency(report.earned)}` : ''}
           </Text>
         )}
       </View>

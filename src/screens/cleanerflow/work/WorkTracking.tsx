@@ -14,6 +14,7 @@ import firestore, {
 import {Colors, Fonts} from '../../../constants/Themes';
 import {WorkRecordLayout} from '../../../components/work/WorkRecordLayout';
 import {WorkClockPanel} from '../../../components/work/WorkClockPanel';
+import {SHOW_WORK_EARNINGS} from '../../../utils/workFeatures';
 import {workSessionTone, workStyles} from '../../../components/work/workTheme';
 import {
   WorkButton,
@@ -162,8 +163,14 @@ const WorkTracking = ({navigation, route}: any) => {
           <WorkClockPanel />
           <WorkNavRow
             icon="chart-timeline-variant"
-            title="Monthly hours & earnings"
-            subtitle="Work hours, earned amounts and session history"
+            title={
+              SHOW_WORK_EARNINGS ? 'Monthly hours & earnings' : 'Work hours'
+            }
+            subtitle={
+              SHOW_WORK_EARNINGS
+                ? 'Work hours, earned amounts and session history'
+                : 'Your hours by day and every clock-in and clock-out'
+            }
             onPress={() => navigation.navigate('WorkHours')}
           />
           {work.manualAvailable && (
@@ -274,7 +281,12 @@ const WorkTracking = ({navigation, route}: any) => {
 export default WorkTracking;
 const styles = StyleSheet.create({
   title: {fontFamily: Fonts.semiBold, color: Colors.slateText, fontSize: 16},
-  help: {fontFamily: Fonts.fontRegular, fontSize: 14, lineHeight: 21, color: Colors.secondaryText},
+  help: {
+    fontFamily: Fonts.fontRegular,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.secondaryText,
+  },
   record: {
     padding: 16,
     borderRadius: 12,
@@ -283,5 +295,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.lightBlueBorder,
     gap: 6,
   },
-  error: {fontFamily: Fonts.fontRegular, color: Colors.amberDarkText, lineHeight: 21},
+  error: {
+    fontFamily: Fonts.fontRegular,
+    color: Colors.amberDarkText,
+    lineHeight: 21,
+  },
 });

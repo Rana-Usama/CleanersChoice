@@ -21,7 +21,7 @@ export interface NotificationPayload {
   [key: string]: any;
 }
 
-type Target = 'NotificationsScreen' | 'Messages' | 'WorkTracking';
+type Target = 'NotificationsScreen' | 'Messages' | 'WorkTracking' | 'Team';
 
 /**
  * Taps that arrive from a cold start land here before NavigationContainer has
@@ -35,6 +35,7 @@ const resolveTarget = (screen?: string): Target | null => {
   if (!normalized) return null;
   if (normalized === 'messages') return 'Messages';
   if (normalized === 'worktracking') return 'WorkTracking';
+  if (normalized === 'team') return 'Team';
   // 'jobdetails' is accepted so a future payload change doesn't strand taps.
   if (normalized === 'notifications' || normalized === 'jobdetails') {
     return 'NotificationsScreen';
@@ -100,7 +101,7 @@ const navigateForPayload = async (payload: NotificationPayload) => {
     if (paywalled) {
       navigationRef.navigate('Premium');
     } else {
-      navigationRef.navigate('NotificationsScreen');
+      navigationRef.navigate(target === 'Team' ? 'Team' : 'NotificationsScreen');
     }
   } catch (error) {
     console.log('Error navigating from notification:', error);
