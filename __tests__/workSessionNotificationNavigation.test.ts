@@ -47,3 +47,27 @@ it('queues a cold-start reminder until the full navigator is ready', async () =>
   await drain();
   expect(mockNavigate).toHaveBeenCalledWith('WorkTracking', {sessionId: 'session'});
 });
+
+describe('Team Time Clock employees', () => {
+  it('opens the entry a forgot-to-clock-out push is about', async () => {
+    mockUser = {role: 'Employee', companyId: 'owner'};
+    handleNotificationTap({screen: 'notifications', type: 'work_session_review', workSessionId: 'shift1'});
+    await drain();
+    expect(mockNavigate).toHaveBeenCalledWith('WorkSessionDetails', {sessionId: 'shift1'});
+    expect(mockNavigate).not.toHaveBeenCalledWith('Premium');
+  });
+
+  it('opens My Hours for a work reminder without a specific entry', async () => {
+    mockUser = {role: 'Employee', companyId: 'owner'};
+    handleNotificationTap({screen: 'worktracking', type: 'work_session_reminder'});
+    await drain();
+    expect(mockNavigate).toHaveBeenCalledWith('EmployeeHome', {screen: 'EmployeeHours'});
+  });
+
+  it('sends an employee who is no longer in a company to Join Company', async () => {
+    mockUser = {role: 'Employee', companyId: null};
+    handleNotificationTap({screen: 'notifications', type: 'work_session_review', workSessionId: 'shift1'});
+    await drain();
+    expect(mockNavigate).toHaveBeenCalledWith('JoinCompany');
+  });
+});

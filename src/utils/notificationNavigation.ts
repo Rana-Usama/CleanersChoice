@@ -2,7 +2,8 @@ import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {navigationRef} from './navigationRef';
 import {hasActiveSubscriptionAccess} from './cleanerVisibility';
-import {canUseWorkRecords} from './workSessionFlow';
+import {canUseWorkRecords, isEmployeeWorker} from './workSessionFlow';
+import {resolveEmployeeRoute} from './employeeRoute';
 
 /**
  * Where a push notification tap lands.
@@ -83,7 +84,20 @@ const navigateForPayload = async (payload: NotificationPayload) => {
       if (!uid) return;
       const doc = await firestore().collection('Users').doc(uid).get({source: 'server'});
       if (!navigationRef.isReady()) return;
-      if (canUseWorkRecords(doc.data())) {
+      const user = doc.data();
+      // Team Time Clock employees have no WorkTracking or paywall: open the
+      // entry (e.g. a forgotten clock-out) or their My Hours tab.
+      if (user?.role === 'Employee') {
+        if (!isEmployeeWorker(user)) {
+          navigationRef.navigate(resolveEmployeeRoute(user));
+        } else if (payload.workSessionId) {
+          navigationRef.navigate('WorkSessionDetails', {sessionId: payload.workSessionId});
+        } else {
+          navigationRef.navigate('EmployeeHome', {screen: 'EmployeeHours'});
+        }
+        return;
+      }
+      if (canUseWorkRecords(user)) {
         navigationRef.navigate('WorkTracking', {sessionId: payload.workSessionId});
       } else {
         navigationRef.navigate('Premium');

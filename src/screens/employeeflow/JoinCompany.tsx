@@ -38,6 +38,8 @@ const displayCode = (code: string) =>
 const JoinCompany = ({navigation, route}: any) => {
   // Set when the owner removed this employee while the app was open.
   const removed = route?.params?.removed === true;
+  // Set when the employee tapped Leave company on their Profile.
+  const left = route?.params?.left === true;
   useExitAppOnBack();
   const {paddingBottom} = useBottomSafePadding(RFPercentage(3));
   const [signingOut, setSigningOut] = useState(false);
@@ -104,7 +106,17 @@ const JoinCompany = ({navigation, route}: any) => {
             : 'Check this is the right company before you join.'}
         </Text>
 
-        {removed && join.step === 'enter' ? (
+        {left && join.step === 'enter' ? (
+          <View style={styles.leftNotice} accessibilityRole="alert">
+            <Text style={styles.leftTitle}>You left your team</Text>
+            <Text style={styles.leftText}>
+              Your past hours stay with your old company. Enter a new code to
+              join another team.
+            </Text>
+          </View>
+        ) : null}
+
+        {removed && !left && join.step === 'enter' ? (
           <View style={styles.notice} accessibilityRole="alert">
             <Text style={styles.noticeTitle}>
               You were removed from your team
@@ -266,6 +278,26 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.amberBg50,
     borderWidth: 1,
     borderColor: Colors.amberBorder,
+  },
+  leftNotice: {
+    marginTop: RFPercentage(3),
+    padding: RFPercentage(1.8),
+    borderRadius: RFPercentage(1.6),
+    backgroundColor: Colors.blueBg50,
+    borderWidth: 1,
+    borderColor: Colors.lavenderBorder,
+  },
+  leftTitle: {
+    color: Colors.primaryText,
+    fontFamily: Fonts.semiBold,
+    fontSize: RFPercentage(1.75),
+  },
+  leftText: {
+    marginTop: RFPercentage(0.4),
+    color: Colors.secondaryText,
+    fontFamily: Fonts.fontRegular,
+    fontSize: RFPercentage(1.65),
+    lineHeight: RFPercentage(2.4),
   },
   noticeTitle: {
     color: Colors.amberDarkText,

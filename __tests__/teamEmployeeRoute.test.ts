@@ -61,3 +61,47 @@ it('keeps employees on their tabs (the guard sees the focused tab name)', () => 
 it('lets an employee open one of their entries from My Hours', () => {
   expect(employeeRedirect(joined, 'WorkSessionDetails')).toBeNull();
 });
+
+describe('leaving and deleting', () => {
+  const {markSelfLeave, suspendEmployeeGuard, resumeEmployeeGuard} =
+    jest.requireActual('../src/utils/employeeRoute');
+  const T = 1_800_000_000_000;
+
+  it('says "left" instead of "removed" right after the employee leaves', () => {
+    markSelfLeave(T);
+    expect(
+      employeeRedirect(waiting, 'EmployeeProfile', null, T + 1000),
+    ).toEqual({
+      name: 'JoinCompany',
+      params: {left: true},
+    });
+    // Long after, a company change is the owner removing them again.
+    expect(
+      employeeRedirect(waiting, 'EmployeeProfile', null, T + 10 * 60000),
+    ).toEqual({
+      name: 'JoinCompany',
+      params: {removed: true},
+    });
+  });
+
+  it('does not bounce back while the server is still clearing the company', () => {
+    markSelfLeave(T);
+    expect(
+      employeeRedirect(joined, 'JoinCompany', {left: true}, T + 1000),
+    ).toBeNull();
+    expect(employeeRedirect(joined, 'JoinCompany', null, T + 1000)).toEqual({
+      name: 'EmployeeHome',
+    });
+  });
+
+  it('stays out of the way while an account is being deleted', () => {
+    suspendEmployeeGuard(60000, T);
+    expect(
+      employeeRedirect(waiting, 'EmployeeProfile', null, T + 1000),
+    ).toBeNull();
+    resumeEmployeeGuard();
+    expect(
+      employeeRedirect(waiting, 'EmployeeProfile', null, T + 1000),
+    ).not.toBeNull();
+  });
+});

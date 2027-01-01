@@ -1,6 +1,7 @@
 import {StyleSheet} from 'react-native';
 import React, {useState, useEffect, useCallback} from 'react';
 import {NavigationContainer} from '@react-navigation/native';
+import type {NavigatorScreenParams} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import Splash from '../screens/commonflow/splashscreens/Splash';
 import OnBoarding from '../screens/commonflow/onboarding/OnBoarding';
@@ -54,6 +55,7 @@ import AdminCleanerServices from '../screens/adminflow/AdminCleanerServices';
 import AdminReports from '../screens/adminflow/AdminReports';
 import JoinCompany from '../screens/employeeflow/JoinCompany';
 import EmployeeNavigator from './EmployeeNavigator';
+import type {EmployeeTabParamList} from './EmployeeNavigator';
 import Team from '../screens/cleanerflow/team/Team';
 import AddEmployee from '../screens/cleanerflow/team/AddEmployee';
 import {Customer} from '../types/customer';
@@ -140,8 +142,9 @@ export type RootStackParamList = {
     | {initialFilter?: 'all' | 'active' | 'overdue' | 'expired'}
     | undefined;
   AdminReports: undefined;
-  JoinCompany: {removed?: boolean} | undefined;
-  EmployeeHome: undefined;
+  JoinCompany: {removed?: boolean; left?: boolean} | undefined;
+  /** The Employee tabs; pass {screen: 'EmployeeHours'} to open My Hours. */
+  EmployeeHome: NavigatorScreenParams<EmployeeTabParamList> | undefined;
   Team: undefined;
   AddEmployee: undefined;
 };
@@ -176,7 +179,12 @@ const StackNavigator: React.FC = () => {
   // keep them off cleaner and customer screens. See utils/employeeRoute.ts.
   const enforceEmployeeAccess = useCallback(() => {
     if (!navReady || isLoading) return;
-    const redirect = employeeRedirect(workUser, navigationRef.getCurrentRoute()?.name);
+    const currentRoute = navigationRef.getCurrentRoute();
+    const redirect = employeeRedirect(
+      workUser,
+      currentRoute?.name,
+      currentRoute?.params as Record<string, any> | undefined,
+    );
     if (redirect) {
       navigationRef.reset({index: 0, routes: [redirect]});
     }

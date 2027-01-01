@@ -166,3 +166,16 @@ it('explains a removal when the navigator sends a removed employee here', async 
   });
   expect(text()).toContain('You were removed from your team');
 });
+
+it('says "You left your team" (not "removed") after leaving on purpose', async () => {
+  await act(async () => {
+    renderer.update(
+      <JoinCompany
+        navigation={navigation}
+        route={{params: {left: true, removed: true}}}
+      />,
+    );
+  });
+  expect(text()).toContain('You left your team');
+  expect(text()).not.toContain('You were removed');
+});
