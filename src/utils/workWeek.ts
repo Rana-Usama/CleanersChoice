@@ -1,4 +1,5 @@
 import type {WorkSession} from '../types/workSession';
+import {cachedDateFormatter} from './intlCache';
 
 /**
  * Week maths for the time clock. Days and weeks are the device's local
@@ -113,4 +114,16 @@ export const workWeekTotals = (
     }
   }
   return {todayMs, weekMs};
+};
+
+const monthDay = (time: number) =>
+  cachedDateFormatter('en-US', {month: 'short', day: 'numeric'}).format(
+    new Date(time),
+  );
+
+/** "Dec 29 – Jan 4": the Sunday that ends the week, not the next Monday. */
+export const weekRangeLabel = (weekStart: number) => {
+  const lastDay = new Date(endOfWorkWeek(weekStart));
+  lastDay.setDate(lastDay.getDate() - 1);
+  return `${monthDay(weekStart)} – ${monthDay(lastDay.getTime())}`;
 };

@@ -48,6 +48,11 @@ export interface WorkSessionRequest {
   expectedRevision?: number;
   /** What was done during the shift (clockOut, setDetails). "" clears it. */
   workDetails?: string;
+  /**
+   * Team Time Clock owner acting on an employee's records: the employee's uid.
+   * Only with OWNER_WORK_ACTIONS; the caller must own the employee's company.
+   */
+  workerId?: string;
 }
 
 export interface SessionTimes {
@@ -69,6 +74,8 @@ export interface WorkSessionAudit {
   afterExpectedEarnings?: number | null;
   beforeWorkDetails?: string | null;
   afterWorkDetails?: string | null;
+  /** Set when the company owner made this change to an employee's record. */
+  actorRole?: "owner";
 }
 
 export interface WorkSession {
@@ -101,7 +108,8 @@ export interface WorkSession {
     capturedAt: number;
   };
   reportingTimeZone: string;
-  source: "clock" | "manualCleaner";
+  /** manualOwner: added by the company owner for an employee (Team Time Clock). */
+  source: "clock" | "manualCleaner" | "manualOwner";
   status: WorkSessionStatus;
   startedAt: number;
   endedAt: number | null;
@@ -177,7 +185,32 @@ export const EMPLOYEE_WORK_ACTIONS: readonly WorkSessionAction[] = Object.freeze
   "clockIn", "clockOut", "reconcile", "requestReview", "confirm", "edit", "setPlannedFinish", "setDetails",
 ]);
 
-export type WorkerAccess = {role: "Cleaner"} | {role: "Employee"; companyId: string};
+export type WorkerAccess =
+  | {role: "Cleaner"}
+  | {role: "Employee"; companyId: string}
+  | {role: "Owner"; companyId: string; workerId: string};
+
+/**
+ * What an owner may do to an EMPLOYEE's records: add an entry, correct times,
+ * delete, and set the real finish of a forgotten clock-out. Never clock an
+ * employee in or out, and never change their own words (work details).
+ */
+export const OWNER_WORK_ACTIONS: readonly WorkSessionAction[] = Object.freeze([
+  "addManual", "edit", "discard", "confirm",
+]);
+/** Owners fix payroll after the fact, so they get a longer window than 7 days. */
+export const OWNER_MANUAL_MAX_AGE_DAYS = 31;
+
+// Reason rules for owner changes: edits, deletes and fixes explain themselves.
+export const requireOwnerRequest = (request: WorkSessionRequest): void => {
+  if (!OWNER_WORK_ACTIONS.includes(request.action)) {
+    fail("permission-denied", "The employee makes this change from their own app.");
+  }
+  if (request.jobId) fail("invalid-argument", "Employee entries are not linked to jobs.");
+  if (request.action !== "addManual" && !String(request.note || "").trim()) {
+    fail("invalid-argument", "Add a reason for this change.");
+  }
+};
 
 // Checks that need no reads: account state, allowed action, no job, reason on corrections.
 export const requireEmployeeRequest = (
@@ -188,6 +221,7 @@ export const requireEmployeeRequest = (
     fail("permission-denied", "Ask your manager to make this change.");
   }
   if (request.jobId) fail("invalid-argument", "Employees clock in without a job.");
+  if (request.workerId) fail("permission-denied", "You can only change your own hours.");
   if (request.action === "edit" && !String(request.note || "").trim()) {
     fail("invalid-argument", "Add a reason for this correction.");
   }
@@ -233,9 +267,9 @@ export const validateRequest = (raw: unknown): WorkSessionRequest => {
     fail("invalid-argument", "A valid action and unique request ID are required.");
   }
   const allowed = ["action", "requestId", "sessionId", "jobId", "workName", "reportingTimeZone", "plannedFinishAt",
-    "startedAt", "endedAt", "note", "expectedRevision", "expectedEarnings", "workDetails"];
+    "startedAt", "endedAt", "note", "expectedRevision", "expectedEarnings", "workDetails", "workerId"];
   if (Object.keys(data).some((key) => !allowed.includes(key))) fail("invalid-argument", "Unexpected request field.");
-  for (const key of ["sessionId", "jobId"]) {
+  for (const key of ["sessionId", "jobId", "workerId"]) {
     if (data[key] !== undefined && data[key] !== null &&
         (typeof data[key] !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(data[key] as string))) {
       fail("invalid-argument", "Invalid session or job identifier.");
@@ -309,4 +343,37 @@ export const validateRequest = (raw: unknown): WorkSessionRequest => {
     fail("invalid-argument", "Choose a planned finish time.");
   }
   return data as unknown as WorkSessionRequest;
+};
+
+// Team Time Clock: the employee is told when the owner changes their hours.
+export const OWNER_CHANGE_NOTIFICATION = "work_owner_change";
+export const ownerChangeNotificationId = (sessionId: string, requestId: string) =>
+  `work-owner-change-${sessionId}-${requestId}`;
+
+const changeDay = (time: number, timeZone: string): string => {
+  const options: Intl.DateTimeFormatOptions = {weekday: "short", month: "short", day: "numeric"};
+  try {
+    return new Intl.DateTimeFormat("en-US", {...options, timeZone}).format(new Date(time));
+  } catch {
+    return new Intl.DateTimeFormat("en-US", options).format(new Date(time));
+  }
+};
+
+// e.g. "Harrison corrected your hours for Tue, Dec 30: Left at 5, not 6"
+export const ownerChangeMessage = (input: {
+  action: string; ownerName: string; startedAt: number; timeZone: string; note?: string | null;
+}): {title: string; body: string} => {
+  const who = input.ownerName.trim() || "Your manager";
+  const day = changeDay(input.startedAt, input.timeZone);
+  const what: Record<string, string> = {
+    addManual: `added an entry to your hours for ${day}`,
+    edit: `corrected your hours for ${day}`,
+    confirm: `set the finish time of your ${day} shift`,
+    discard: `deleted your entry for ${day}`,
+  };
+  const reason = String(input.note || "").trim();
+  return {
+    title: "Your hours were updated",
+    body: `${who} ${what[input.action] || `updated your hours for ${day}`}${reason ? `: ${reason}` : "."}`,
+  };
 };

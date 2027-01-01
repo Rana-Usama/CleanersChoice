@@ -79,7 +79,13 @@ const navigateForPayload = async (payload: NotificationPayload) => {
   if (!target || !navigationRef.isReady()) return;
 
   try {
-    if (target === 'WorkTracking' || payload.type === 'work_session_review' || payload.type === 'work_session_reminder') {
+    if (
+      target === 'WorkTracking' ||
+      payload.type === 'work_session_review' ||
+      payload.type === 'work_session_reminder' ||
+      // Team Time Clock: the owner changed this employee's entry.
+      payload.type === 'work_owner_change'
+    ) {
       const uid = auth().currentUser?.uid;
       if (!uid) return;
       const doc = await firestore().collection('Users').doc(uid).get({source: 'server'});

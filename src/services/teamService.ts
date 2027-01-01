@@ -10,6 +10,7 @@ import type {
   TeamResult,
 } from '../types/team';
 import {TEAM_COLLECTIONS} from '../types/team';
+import type {WorkSession} from '../types/workSession';
 
 export class TeamServiceError extends Error {
   constructor(public readonly code: string, message: string) {
@@ -195,12 +196,45 @@ export const subscribeOpenInvites = (
     );
 
 /** One-off read, e.g. right after the first invite created the company. */
-export const getCompanyName = async (ownerId: string): Promise<string | null> => {
+export const getCompanyName = async (
+  ownerId: string,
+): Promise<string | null> => {
   try {
-    const snap = await firestore().collection(TEAM_COLLECTIONS.companies).doc(ownerId).get();
+    const snap = await firestore()
+      .collection(TEAM_COLLECTIONS.companies)
+      .doc(ownerId)
+      .get();
     return (snap.data() as Company | undefined)?.name ?? null;
   } catch (error) {
     console.log('[teamService] company read failed', error);
     return null;
   }
 };
+
+/**
+ * The company's sessions that started in [from − 12h, to): the 12h lead-in
+ * catches a shift that began before the week and is still running now (no
+ * session runs longer). Uses the companyId + startedAt index; rules let only
+ * the owner (companyId is their uid) run it.
+ */
+export const subscribeTeamSessions = (
+  ownerId: string,
+  range: {from: number; to: number},
+  onData: (sessions: WorkSession[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  firestore()
+    .collection('WorkSessions')
+    .where('companyId', '==', ownerId)
+    .where('startedAt', '>=', Math.max(0, range.from - 12 * 3600000))
+    .where('startedAt', '<', range.to)
+    .orderBy('startedAt', 'asc')
+    .onSnapshot(
+      snap =>
+        onData(
+          (snap?.docs ?? []).map(
+            doc => ({...doc.data(), id: doc.id} as WorkSession),
+          ),
+        ),
+      onError,
+    );

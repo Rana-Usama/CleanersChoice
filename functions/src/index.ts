@@ -11,7 +11,7 @@ export {recoverOverdueWorkSessions, reconcileJobWorkSessionChanges, notifyWorkSe
   from "./workSessions/tasks";
 
 export {teamOperation} from "./team/endpoint";
-export {notifyTeamJoin} from "./team/tasks";
+export {notifyTeamJoin, notifyWorkOwnerChange} from "./team/tasks";
 
 // Runs daily at midnight
 export const autoDeleteExpiredJobs = onSchedule(

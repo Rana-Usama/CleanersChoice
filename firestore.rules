@@ -249,19 +249,31 @@ service cloud.firestore {
     }
 
     // Time-clock sessions: cleaners (owners) and Team Time Clock employees each
-    // read only their own. Owners reading their employees' hours is Phase 4.
+    // read their own.
     function canReadOwnSessions(cleanerId) {
       return canReadOwnWorkAs(cleanerId, ['Cleaner', 'Employee']);
+    }
+
+    // Team Time Clock: an owner reads every session stamped with their company
+    // (companyId is the owner's uid). Employees' own reads are above.
+    function canReadTeamSessions(companyId) {
+      return companyId == request.auth.uid
+        && canReadOwnWorkAs(request.auth.uid, ['Cleaner']);
+    }
+
+    function canReadSession(data) {
+      return canReadOwnSessions(data.cleanerId)
+        || canReadTeamSessions(data.get('companyId', ''));
     }
 
     // Session writes and lock reservations are exclusively server validated.
     // Ordinary subscription expiry does not remove access to work history.
     match /WorkSessions/{sessionId} {
-      allow read: if signedIn() && canReadOwnSessions(resource.data.cleanerId);
+      allow read: if signedIn() && canReadSession(resource.data);
       allow write: if false;
       match /history/{eventId} {
-        allow read: if signedIn() && canReadOwnSessions(
-          get(/databases/$(database)/documents/WorkSessions/$(sessionId)).data.cleanerId);
+        allow read: if signedIn() && canReadSession(
+          get(/databases/$(database)/documents/WorkSessions/$(sessionId)).data);
         allow write: if false;
       }
     }
@@ -342,14 +354,16 @@ service cloud.firestore {
     // A user may only read notifications addressed to them. Writes stay open to
     // signed-in users because the app sends notifications client-side.
     match /Notifications/{notificationId} {
-      // Server-only notices (work-session review, team join): the app may
+      // Server-only notices (work-session review, team join, owner changes to
+      // an employee's hours): the app may
       // only read them and flip `read`, never create or rewrite one.
       function reservedTypes() {
-        return ['work_session_review', 'team_member_joined'];
+        return ['work_session_review', 'team_member_joined', 'work_owner_change'];
       }
       function reservedId() {
         return notificationId.matches('work-session-review-.*')
-          || notificationId.matches('team-join-.*');
+          || notificationId.matches('team-join-.*')
+          || notificationId.matches('work-owner-change-.*');
       }
       function reservedWorkNotice() {
         return reservedId()

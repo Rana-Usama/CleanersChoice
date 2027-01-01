@@ -285,6 +285,8 @@ export const subscribeWorkSession = (
   sessionId: string,
   onChange: (session: WorkSession | null) => void,
   onError: (error: Error) => void,
+  /** Team Time Clock owner viewing an employee's entry of their company. */
+  options?: {asOwner?: boolean},
 ): (() => void) => {
   const uid = requireUser().uid;
   return firestore()
@@ -297,7 +299,9 @@ export const subscribeWorkSession = (
       const session = snapshot.exists
         ? ({...snapshot.data(), id: snapshot.id} as WorkSession)
         : null;
-      onChange(session?.cleanerId === uid ? session : null);
+      const mine = session?.cleanerId === uid;
+      const team = !!options?.asOwner && session?.companyId === uid;
+      onChange(mine || team ? session : null);
     }, onError);
 };
 

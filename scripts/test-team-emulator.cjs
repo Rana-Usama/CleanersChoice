@@ -9,7 +9,7 @@ const {initializeApp: initializeAdmin, deleteApp: deleteAdmin} = functionsRequir
 const {getFirestore} = functionsRequire('firebase-admin/firestore');
 const {initializeApp, deleteApp} = require('firebase/app');
 const {getFirestore: clientFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc,
-  deleteDoc, collection, query, where, getDocs, terminate} = require('firebase/firestore');
+  deleteDoc, collection, query, where, orderBy, getDocs, terminate} = require('firebase/firestore');
 const {executeTeamOperation} = require('../functions/lib/team/operations');
 const {executeWorkSessionOperation} = require('../functions/lib/workSessions/operations');
 const {DEFAULT_WORK_SESSION_CONFIG} = require('../functions/lib/workSessions/model');
@@ -164,14 +164,44 @@ test('employee clock: real transaction, and each employee reads only their own s
   assert.equal((await getDoc(doc(jess, 'WorkSessionLocks/jess'))).data().activeSessionId, sessionId);
   await getDocs(collection(jess, `WorkSessions/${sessionId}/history`));
 
-  // Another employee, the customer-style stranger and (until Phase 4) the owner cannot read it.
+  // Another employee cannot read it.
   await denied(getDoc(doc(client('sam'), `WorkSessions/${sessionId}`)));
   await denied(getDocs(query(collection(client('sam'), 'WorkSessions'), where('cleanerId', '==', 'jess'))));
-  await denied(getDoc(doc(client('owner'), `WorkSessions/${sessionId}`)));
   await denied(getDoc(doc(client('sam'), 'WorkSessionLocks/jess')));
   // Nobody writes sessions from the app, employees included.
   await denied(updateDoc(doc(jess, `WorkSessions/${sessionId}`), {durationMs: 999999999}));
   await denied(setDoc(doc(jess, 'WorkSessions/forged'), {cleanerId: 'jess', companyId: 'owner'}));
   // Employees still have no job earnings to read.
   await denied(getDocs(query(collection(jess, 'JobEarnings'), where('cleanerId', '==', 'jess'))));
+});
+
+test('owner reads their team\'s sessions (Team Hours query), other owners cannot', async () => {
+  const clock = (uid, requestId, request) =>
+    executeWorkSessionOperation(db, uid, {requestId, ...request}, () => NOW);
+  const {sessionId} = await clock('owner', 'ownadd0001', {action: 'addManual', workerId: 'jess',
+    reportingTimeZone: 'America/New_York', startedAt: NOW - 30 * 3600000, endedAt: NOW - 26 * 3600000,
+    note: 'Forgot phone'});
+  const owner = client('owner');
+  assert.equal((await getDoc(doc(owner, `WorkSessions/${sessionId}`))).data().source, 'manualOwner');
+  // Same shape as the Team Hours query: company + week range, ordered by start.
+  const week = await getDocs(query(collection(owner, 'WorkSessions'), where('companyId', '==', 'owner'),
+    where('startedAt', '>=', NOW - 7 * 24 * 3600000), where('startedAt', '<', NOW + 3600000),
+    orderBy('startedAt', 'asc')));
+  assert.ok(week.docs.some(item => item.id === sessionId));
+  await getDocs(collection(owner, `WorkSessions/${sessionId}/history`));
+
+  const other = client('other');
+  await denied(getDoc(doc(other, `WorkSessions/${sessionId}`)));
+  await denied(getDocs(query(collection(other, 'WorkSessions'), where('companyId', '==', 'owner'))));
+  await denied(updateDoc(doc(owner, `WorkSessions/${sessionId}`), {durationMs: 1}));
+
+  // The employee's "hours updated" notice is server-only.
+  await denied(setDoc(doc(owner, 'Notifications/work-owner-change-x-y'), {type: 'chat', toUserId: 'jess'}));
+  await denied(setDoc(doc(owner, 'Notifications/fake2'), {type: 'work_owner_change', toUserId: 'jess'}));
+  const notice = (await db.collection('Notifications').where('type', '==', 'work_owner_change')
+    .where('toUserId', '==', 'jess').limit(1).get()).docs[0];
+  assert.ok(notice, 'the owner change should have written a notice');
+  const jess = client('jess');
+  await denied(updateDoc(doc(jess, `Notifications/${notice.id}`), {body: 'changed'}));
+  await updateDoc(doc(jess, `Notifications/${notice.id}`), {read: true});
 });

@@ -176,6 +176,17 @@ describe('Team screen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('AddEmployee');
   });
 
+  it('links to Team Hours once there are employees', async () => {
+    await render();
+    await push('company', {name: 'Sparkle'});
+    await push('members', [member('jess', 'Jessica Lee')]);
+    await push('invites', []);
+    await act(async () => {
+      byLabel('Team Hours').props.onPress();
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith('TeamHours');
+  });
+
   it('lists active employees and open invites, hiding removed members and the owner', async () => {
     await render();
     await push('company', {name: 'Sparkle Home Cleaning'});

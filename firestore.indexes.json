@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "WorkSessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "companyId", "order": "ASCENDING"},
+        {"fieldPath": "startedAt", "order": "ASCENDING"}
+      ]
+    },
+    {
       "collectionGroup": "Chats",
       "queryScope": "COLLECTION",
       "fields": [

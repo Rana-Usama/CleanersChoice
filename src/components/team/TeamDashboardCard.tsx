@@ -11,45 +11,81 @@ import {useIsFocused, useNavigation} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors, Fonts} from '../../constants/Themes';
 import {useTeam} from '../../hooks/useTeam';
+import {useTeamWeek} from '../../hooks/useTeamWeek';
+import {useWorkSessions} from '../work/WorkSessionProvider';
+import {summarizeTeamWeek} from '../../utils/teamHours';
+import {startOfWorkWeek} from '../../utils/workWeek';
+import {formatWorkDuration} from '../../utils/workSessionFlow';
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/** Dashboard entry to the Team screen; same look as the Invoice earnings row. */
+/**
+ * Dashboard entry to the team: this week's team hours, who is clocked in now,
+ * entries to review and invites waiting. Same look as the Invoice earnings row.
+ */
 export const TeamDashboardCard = () => {
   const navigation = useNavigation<any>();
   const focused = useIsFocused();
+  // Ticks every 15s, so running shifts and "clocked in" stay current.
+  const {now} = useWorkSessions();
   // Listen only while the Dashboard is on screen.
-  const team = useTeam(focused ? auth().currentUser?.uid ?? null : null);
+  const ownerId = focused ? auth().currentUser?.uid ?? null : null;
+  const team = useTeam(ownerId);
+  const weekStart = startOfWorkWeek(now);
+  const week = useTeamWeek(team.employees.length ? ownerId : null, weekStart);
+  const summary = summarizeTeamWeek(week.sessions ?? [], weekStart, now);
   const employees = team.employees.length;
   const invites = team.invites.length;
-  const hasTeam = employees > 0 || invites > 0;
+  const loading =
+    team.loading || (employees > 0 && week.sessions === null && !week.error);
+
+  const details = [
+    summary.clockedInCount
+      ? `${summary.clockedInCount} clocked in now`
+      : 'No one clocked in',
+    plural(employees, 'employee'),
+    ...(summary.reviewCount ? [`${summary.reviewCount} to review`] : []),
+    ...(invites ? [`${plural(invites, 'invite')} waiting`] : []),
+  ].join(' · ');
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel="Team"
       activeOpacity={0.85}
-      onPress={() => navigation.navigate('Team')}
+      // With employees: their hours. Before that: the Team screen to add them.
+      onPress={() => navigation.navigate(employees > 0 ? 'TeamHours' : 'Team')}
       style={styles.card}>
       <View style={styles.icon}>
         <Icon name="account-group" size={20} color={Colors.gradient1} />
       </View>
       <View style={styles.grow}>
         <Text style={styles.label}>Team</Text>
-        {team.loading ? (
+        {loading ? (
           <ActivityIndicator
             size="small"
             color={Colors.gradient1}
             style={styles.loader}
           />
-        ) : hasTeam ? (
+        ) : employees > 0 ? (
           <>
-            <Text style={styles.value}>{plural(employees, 'employee')}</Text>
+            <Text style={styles.value}>
+              {week.error ? '—' : formatWorkDuration(summary.totalMs)}
+              <Text style={styles.unit}> this week</Text>
+            </Text>
+            <View style={styles.subRow}>
+              {summary.clockedInCount ? <View style={styles.liveDot} /> : null}
+              <Text style={styles.sub} numberOfLines={2}>
+                {week.error || details}
+              </Text>
+            </View>
+          </>
+        ) : invites > 0 ? (
+          <>
+            <Text style={styles.title}>Waiting for employees to join</Text>
             <Text style={styles.sub} numberOfLines={1}>
-              {invites
-                ? `${plural(invites, 'invite')} waiting to join`
-                : 'Manage your team'}
+              {plural(invites, 'invite')} waiting
             </Text>
           </>
         ) : (
@@ -92,8 +128,21 @@ const styles = StyleSheet.create({
     color: Colors.secondaryText,
   },
   value: {fontFamily: Fonts.fontBold, fontSize: 18, color: Colors.slateText},
+  unit: {
+    fontFamily: Fonts.fontRegular,
+    fontSize: 13,
+    color: Colors.secondaryText,
+  },
   title: {fontFamily: Fonts.semiBold, fontSize: 14, color: Colors.slateText},
+  subRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: Colors.success,
+  },
   sub: {
+    flexShrink: 1,
     fontFamily: Fonts.fontRegular,
     fontSize: 11.5,
     color: Colors.secondaryText,

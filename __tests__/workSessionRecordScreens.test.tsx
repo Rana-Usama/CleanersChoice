@@ -481,3 +481,100 @@ describe('employee mode (Team Time Clock)', () => {
     );
   });
 });
+
+describe('team view (owner opens an employee entry)', () => {
+  const teamDetails = async (session: any) => {
+    await act(async () => {
+      renderer = Renderer.create(
+        <WorkSessionDetails
+          navigation={navigation}
+          route={{
+            key: 'record',
+            name: 'WorkSessionDetails',
+            params: {
+              sessionId: 'record',
+              team: true,
+              workerName: 'Jessica Brown',
+            },
+          }}
+        />,
+      );
+    });
+    await act(async () => {
+      mockRecordListener(session);
+    });
+  };
+
+  it("shows the employee's entry and details, without the owner's own record actions", async () => {
+    await teamDetails({
+      ...record('confirmed'),
+      cleanerId: 'jess',
+      companyId: 'cleaner',
+      source: 'manualOwner',
+      workDetails: 'Windows and patio',
+    });
+    const text = screenText();
+    expect(text).toContain('Jessica Brown');
+    expect(text).toContain('Windows and patio');
+    expect(text).toContain('Added by you');
+    expect(text).not.toContain('Correct record');
+    expect(text).not.toContain('Discard');
+  });
+
+  it('offers the owner Correct times and Delete on a finished entry', async () => {
+    await teamDetails({
+      ...record('confirmed'),
+      cleanerId: 'jess',
+      companyId: 'cleaner',
+      revision: 4,
+    });
+    await press('Correct times');
+    expect(navigation.navigate).toHaveBeenLastCalledWith(
+      'TeamEntryEditor',
+      expect.objectContaining({
+        mode: 'correct',
+        workerId: 'jess',
+        workerName: 'Jessica Brown',
+        sessionId: 'record',
+        revision: 4,
+      }),
+    );
+    await pressLabelled('Delete entry');
+    expect(navigation.navigate).toHaveBeenLastCalledWith(
+      'TeamEntryEditor',
+      expect.objectContaining({mode: 'delete'}),
+    );
+  });
+
+  it('offers Set finish time for a forgotten clock-out, and nothing while running', async () => {
+    await teamDetails({
+      ...record('needsReview'),
+      cleanerId: 'jess',
+      companyId: 'cleaner',
+    });
+    await press('Set finish time');
+    expect(navigation.navigate).toHaveBeenLastCalledWith(
+      'TeamEntryEditor',
+      expect.objectContaining({mode: 'fix'}),
+    );
+    await act(async () => renderer.unmount());
+    await teamDetails({
+      ...record('active'),
+      endedAt: null,
+      autoStopAt: NOW + 3600000,
+      cleanerId: 'jess',
+      companyId: 'cleaner',
+    });
+    expect(screenText()).toContain('still running');
+    expect(screenText()).not.toContain('Correct times');
+  });
+
+  it("does not show another company's entry", async () => {
+    await teamDetails({
+      ...record('confirmed'),
+      cleanerId: 'sam',
+      companyId: 'rival',
+    });
+    expect(screenText()).not.toContain('Night cleaning');
+  });
+});

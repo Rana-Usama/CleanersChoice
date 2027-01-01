@@ -18,9 +18,34 @@ const clock = (time: number) =>
     new Date(time),
   );
 
-/** A record changed after it was saved (by the worker or, later, the owner). */
+/** A record changed after it was saved (by the worker or the owner). */
 export const wasEdited = (session: WorkSession) =>
   (session.editHistory || []).some(entry => entry.action === 'edit');
+
+/**
+ * Small tag after the times, from the viewer's side: the employee (worker)
+ * or the company owner looking at Team Hours.
+ */
+export const entryTag = (
+  session: WorkSession,
+  perspective: 'worker' | 'owner' = 'worker',
+): string | null => {
+  const owner = perspective === 'owner';
+  if (session.source === 'manualOwner') {
+    return owner ? 'Added by you' : 'Added by manager';
+  }
+  const edits = (session.editHistory || []).filter(
+    entry => entry.action === 'edit',
+  );
+  if (!edits.length) {
+    return null;
+  }
+  const byOwner = edits[edits.length - 1].actorRole === 'owner';
+  if (owner) {
+    return byOwner ? 'Edited by you' : 'Edited by employee';
+  }
+  return byOwner ? 'Edited by manager' : 'Edited';
+};
 
 type Badge = {label: string; bg: string; fg: string; border: string} | null;
 const badgeFor = (session: WorkSession): Badge =>
@@ -66,10 +91,12 @@ export const WeekHoursList = ({
   days,
   now,
   onPressSession,
+  perspective = 'worker',
 }: {
   days: WorkWeekDay[];
   now: number;
   onPressSession(session: WorkSession): void;
+  perspective?: 'worker' | 'owner';
 }) => (
   <View style={s.list}>
     {days.map(day => (
@@ -81,6 +108,7 @@ export const WeekHoursList = ({
         {day.sessions.map(session => {
           const badge = badgeFor(session);
           const deleted = session.status === 'discarded';
+          const tag = entryTag(session, perspective);
           return (
             <TouchableOpacity
               key={session.id}
@@ -96,9 +124,7 @@ export const WeekHoursList = ({
                   <Text style={[s.time, deleted && s.struck]}>
                     {rangeLabel(session)}
                   </Text>
-                  {wasEdited(session) ? (
-                    <Text style={s.edited}>Edited</Text>
-                  ) : null}
+                  {tag ? <Text style={s.edited}>{tag}</Text> : null}
                 </View>
                 {session.workDetails ? (
                   <Text style={s.details} numberOfLines={2}>

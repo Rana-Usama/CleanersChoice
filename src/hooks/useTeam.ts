@@ -58,6 +58,12 @@ export const useTeam = (ownerId?: string | null) => {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [members],
   );
+  // Every employee row, removed ones too: Team Hours still names someone who
+  // worked that week and was removed later.
+  const allEmployees = useMemo(
+    () => (members ?? []).filter(m => m.role === 'employee'),
+    [members],
+  );
 
   const run = useCallback(
     async (
@@ -127,6 +133,7 @@ export const useTeam = (ownerId?: string | null) => {
   return {
     company,
     employees,
+    allEmployees,
     invites: invites ?? [],
     loading: !!ownerId && (members === null || invites === null) && !error,
     error,

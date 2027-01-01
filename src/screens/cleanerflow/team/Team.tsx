@@ -139,6 +139,32 @@ const Team = ({navigation}: any) => {
       ) : null}
 
       {team.employees.length ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Team Hours"
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate('TeamHours')}
+          style={[s.card, t.hoursLink]}>
+          <View style={t.hoursIcon}>
+            <MaterialCommunityIcons
+              name="clock-time-four-outline"
+              size={20}
+              color={Colors.gradient1}
+            />
+          </View>
+          <View style={s.grow}>
+            <Text style={s.navTitle}>Team Hours</Text>
+            <Text style={s.sml}>Everyone's hours this week</Text>
+          </View>
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={20}
+            color={Colors.gray400}
+          />
+        </TouchableOpacity>
+      ) : null}
+
+      {team.employees.length ? (
         <>
           <Text style={[s.eyebrow, t.sectionLabel]}>
             Employees · {team.employees.length}
@@ -350,6 +376,15 @@ const t = StyleSheet.create({
     color: Colors.gradient1,
   },
   fullButton: {alignSelf: 'stretch', marginTop: 6},
+  hoursLink: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  hoursIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.blueBg200,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sectionLabel: {marginTop: 6, marginLeft: 4},
   memberRow: {
     flexDirection: 'row',

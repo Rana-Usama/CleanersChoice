@@ -58,6 +58,10 @@ import EmployeeNavigator from './EmployeeNavigator';
 import type {EmployeeTabParamList} from './EmployeeNavigator';
 import Team from '../screens/cleanerflow/team/Team';
 import AddEmployee from '../screens/cleanerflow/team/AddEmployee';
+import TeamHours from '../screens/cleanerflow/team/TeamHours';
+import TeamMemberHours from '../screens/cleanerflow/team/TeamMemberHours';
+import TeamEntryEditor from '../screens/cleanerflow/team/TeamEntryEditor';
+import type {TeamEntryEditorParams} from '../screens/cleanerflow/team/TeamEntryEditor';
 import {Customer} from '../types/customer';
 import {navigationRef} from '../utils/navigationRef';
 import {flushPendingNotification} from '../utils/notificationNavigation';
@@ -131,7 +135,8 @@ export type RootStackParamList = {
   WorkTracking: {sessionId?: string} | undefined;
   WorkHours: {year: number; month: number} | undefined;
   ManualWorkEntry: undefined;
-  WorkSessionDetails: {sessionId: string};
+  /** team: the owner viewing an employee's entry (Team Time Clock). */
+  WorkSessionDetails: {sessionId: string; team?: boolean; workerName?: string};
   CleanerIntroVideo: undefined;
   CleanerInstructions: undefined;
   CompleteBusinessInfo: {mode?: 'gate' | 'edit'} | undefined;
@@ -147,6 +152,11 @@ export type RootStackParamList = {
   EmployeeHome: NavigatorScreenParams<EmployeeTabParamList> | undefined;
   Team: undefined;
   AddEmployee: undefined;
+  TeamHours: undefined;
+  /** One employee's week for the owner; weekStart is the Monday (ms). */
+  TeamMemberHours: {workerId: string; name: string; weekStart: number};
+  /** Owner add / correct / fix / delete of an employee entry. */
+  TeamEntryEditor: TeamEntryEditorParams;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -344,6 +354,10 @@ const StackNavigator: React.FC = () => {
           <Stack.Screen name="WorkSessionDetails" component={WorkSessionDetails} />
           {/* Team Time Clock — owner side */}
           <Stack.Screen name="Team" component={Team} />
+          <Stack.Screen name="TeamHours" component={TeamHours} />
+          <Stack.Screen name="TeamMemberHours" component={TeamMemberHours} />
+          <Stack.Screen name="TeamEntryEditor" component={TeamEntryEditor}
+            options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
           <Stack.Screen name="AddEmployee" component={AddEmployee}
             options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
           <Stack.Screen

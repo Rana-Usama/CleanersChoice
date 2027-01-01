@@ -98,6 +98,9 @@ const WorkSessionDetails = ({
   const work = useWorkSessions();
   const {uid} = work;
   const sessionId: string = route.params?.sessionId || '';
+  // Team Time Clock: the owner opened an employee's entry from Team Hours.
+  const teamView = route.params?.team === true;
+  const workerName = route.params?.workerName;
   const usable = canUseWorkRecords(work.user);
   // Team Time Clock employees: no Discard / earnings; they add work details.
   const employee = work.user?.role === 'Employee';
@@ -157,12 +160,13 @@ const WorkSessionDetails = ({
         setOriginal(null);
         setError('Could not load this work record. Reconnect and retry.');
       },
+      {asOwner: teamView},
     );
     return () => {
       generation.current += 1;
       unsubscribe();
     };
-  }, [uid, usable, sessionId, reload]);
+  }, [uid, usable, sessionId, reload, teamView]);
   const loadHistory = useCallback(
     async (
       older = false,
@@ -303,6 +307,10 @@ const WorkSessionDetails = ({
   const sourceLabel =
     session?.source === 'manualCleaner'
       ? 'Entered by you'
+      : session?.source === 'manualOwner'
+      ? teamView
+        ? 'Added by you'
+        : 'Added by your manager'
       : session?.stopReason
       ? 'Auto-stopped'
       : 'Clock recorded';
@@ -321,9 +329,33 @@ const WorkSessionDetails = ({
     original.after.startedAt === session.startedAt &&
     original.after.endedAt === session.endedAt;
   const owned = usable && session?.cleanerId === uid;
+  // The owner viewing their employee's entry (actions come in their own footer).
+  const teamViewable =
+    teamView &&
+    usable &&
+    work.user?.role === 'Cleaner' &&
+    !!session &&
+    session.companyId === uid &&
+    session.cleanerId !== uid;
+  const visible = owned || teamViewable;
+  const openTeamEditor = (mode: 'correct' | 'fix' | 'delete') => {
+    if (!session) {
+      return;
+    }
+    navigation.navigate('TeamEntryEditor', {
+      mode,
+      workerId: session.cleanerId,
+      workerName: workerName || 'Employee',
+      sessionId: session.id,
+      revision: session.revision,
+      startedAt: session.startedAt,
+      endedAt: session.endedAt,
+      durationMs: session.durationMs,
+    });
+  };
 
   const hero =
-    owned && session ? (
+    visible && session ? (
       <View style={d.hero}>
         <Text style={d.heroDate}>{longDate(session.startedAt, zone)}</Text>
         <Text style={d.heroDuration}>{formatWorkDuration(shownMs)}</Text>
@@ -339,7 +371,7 @@ const WorkSessionDetails = ({
 
   return (
     <WorkRecordLayout
-      title="Work record"
+      title={teamView ? workerName || 'Employee' : 'Work record'}
       hero={hero}
       onBack={() =>
         navigation.canGoBack()
@@ -347,7 +379,39 @@ const WorkSessionDetails = ({
           : navigation.navigate(employee ? 'EmployeeHome' : 'WorkTracking')
       }
       footer={
-        owned && session && session.status !== 'discarded' ? (
+        teamViewable && session && session.status !== 'discarded' ? (
+          // Owner actions on an employee's entry (Team Time Clock).
+          session.status === 'active' ? (
+            <Text style={d.teamNote}>
+              This shift is still running. You can correct or delete it after it
+              ends.
+            </Text>
+          ) : (
+            <View style={d.footerRow}>
+              <WorkButton
+                variant="dangerOutline"
+                icon="trash-can-outline"
+                label="Delete"
+                accessibilityLabel="Delete entry"
+                onPress={() => openTeamEditor('delete')}
+                style={d.grow}
+              />
+              <WorkButton
+                label={
+                  session.status === 'needsReview'
+                    ? 'Set finish time'
+                    : 'Correct times'
+                }
+                onPress={() =>
+                  openTeamEditor(
+                    session.status === 'needsReview' ? 'fix' : 'correct',
+                  )
+                }
+                style={d.primary}
+              />
+            </View>
+          )
+        ) : owned && session && session.status !== 'discarded' ? (
           session.status === 'active' ? (
             <View style={d.footerRow}>
               <WorkButton
@@ -431,7 +495,7 @@ const WorkSessionDetails = ({
         </TouchableOpacity>
       )}
 
-      {owned && session && (
+      {visible && session && (
         <>
           {/* ---- what it was ---------------------------------------- */}
           <View style={d.card}>
@@ -456,12 +520,14 @@ const WorkSessionDetails = ({
           </View>
 
           {/* ---- what was done (employees; shown to anyone if set) ----- */}
-          {(employee || !!session.workDetails) && (
+          {(employee || teamView || !!session.workDetails) && (
             <View style={d.card}>
               <Text style={d.cardTitle}>Work details</Text>
               <Text style={session.workDetails ? d.detailsText : d.sub}>
                 {session.workDetails ||
-                  'Nothing added yet. Your manager sees what you write here.'}
+                  (teamView
+                    ? 'No details added for this shift.'
+                    : 'Nothing added yet. Your manager sees what you write here.')}
               </Text>
               {employee && session.status !== 'discarded' && (
                 <TouchableOpacity
@@ -978,6 +1044,13 @@ const d = StyleSheet.create({
   chipEdited: {color: Colors.gradient1, backgroundColor: Colors.blueBg200},
   footerRow: {flexDirection: 'row', gap: 10},
   primary: {flex: 1.7, minWidth: 0},
+  teamNote: {
+    textAlign: 'center',
+    fontFamily: Fonts.fontRegular,
+    fontSize: 13,
+    lineHeight: 19,
+    color: Colors.secondaryText,
+  },
   detailsText: {
     fontFamily: Fonts.fontRegular,
     fontSize: 14.5,

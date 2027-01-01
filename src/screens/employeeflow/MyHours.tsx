@@ -17,26 +17,16 @@ import {useWorkSessions} from '../../components/work/WorkSessionProvider';
 import {WeekHoursList} from '../../components/work/WeekHoursList';
 import {useWorkWeekSessions} from '../../hooks/useWorkWeekSessions';
 import {useWorkTicker} from '../../hooks/useWorkTicker';
-import {cachedDateFormatter} from '../../utils/intlCache';
 import {formatWorkDuration} from '../../utils/workSessionFlow';
 import {
   endOfWorkWeek,
   shiftWorkWeek,
   startOfWorkWeek,
   summarizeWorkWeek,
+  weekRangeLabel,
 } from '../../utils/workWeek';
 
-const monthDay = (time: number) =>
-  cachedDateFormatter('en-US', {month: 'short', day: 'numeric'}).format(
-    new Date(time),
-  );
-
-/** "Dec 29 – Jan 4": the Sunday that ends the week, not the next Monday. */
-export const weekRangeLabel = (weekStart: number) => {
-  const lastDay = new Date(endOfWorkWeek(weekStart));
-  lastDay.setDate(lastDay.getDate() - 1);
-  return `${monthDay(weekStart)} – ${monthDay(lastDay.getTime())}`;
-};
+export {weekRangeLabel};
 
 /** Employee's own hours, a week at a time (Monday start), with previous weeks. */
 const MyHours = () => {

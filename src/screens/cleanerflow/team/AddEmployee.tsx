@@ -52,7 +52,10 @@ const AddEmployee = ({navigation}: any) => {
   const [invite, setInvite] = useState<CompanyInvite | null>(null);
   const [companyName, setCompanyName] = useState('our team');
   // Same id for retries of the same form; a fresh one once the form changes.
-  const requestId = useRef(createTeamRequestId());
+  const requestId = useRef('');
+  if (!requestId.current) {
+    requestId.current = createTeamRequestId();
+  }
   const errors = validate(values);
   const valid = !Object.keys(errors).length;
 

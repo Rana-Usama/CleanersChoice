@@ -2,7 +2,8 @@ import {createHash} from "node:crypto";
 import type {Firestore, Transaction} from "firebase-admin/firestore";
 import {
   entitlementEnd, fail, finiteTime, hasOverlap, HOUR_MS, isBlockedAccount, parseWorkSessionConfig,
-  requireCleaner, requireEmployeeRequest, requireNewWorkAccess, requireWorkOnboarding, sessionResult,
+  OWNER_MANUAL_MAX_AGE_DAYS, requireCleaner, requireEmployeeRequest, requireNewWorkAccess, requireOwnerRequest,
+  ownerChangeMessage, ownerChangeNotificationId, OWNER_CHANGE_NOTIFICATION, requireWorkOnboarding, sessionResult,
   validateInterval, validateRequest, WorkerAccess, WorkSession, WorkSessionAudit, WorkSessionRequest,
   WorkSessionResult,
 } from "./model";
@@ -31,6 +32,7 @@ const requestHash = (request: WorkSessionRequest): string => createHash("sha256"
   ...(request.workName !== undefined ? {workName: request.workName} : {}),
   ...(request.expectedEarnings !== undefined ? {expectedEarnings: request.expectedEarnings} : {}),
   ...(request.workDetails !== undefined ? {workDetails: request.workDetails} : {}),
+  ...(request.workerId ? {workerId: request.workerId} : {}),
 })).digest("hex");
 
 const checkOverlap = async (
@@ -126,14 +128,35 @@ const requireWorker = async (
   return {role: "Employee", companyId};
 };
 
-// Every mutation takes the cleaner lock, including edits and manual entries.
+// The company owner acting on one of their employees (active or removed:
+// records stay theirs to fix). Caller must be a valid Cleaner; no
+// subscription is needed to correct records, as with a cleaner's own history.
+const requireOwnerOf = async (
+  db: Firestore, tx: Transaction, user: Record<string, unknown> | undefined, uid: string,
+  workerId: string, request: WorkSessionRequest,
+): Promise<WorkerAccess> => {
+  requireCleaner(user);
+  requireOwnerRequest(request);
+  const member = (await tx.get(db.collection(TEAM_COLLECTIONS.companies).doc(uid)
+    .collection(TEAM_COLLECTIONS.members).doc(workerId))).data();
+  if (!member || member.role !== "employee") {
+    fail("permission-denied", "This person is not part of your team.");
+  }
+  return {role: "Owner", companyId: uid, workerId};
+};
+
+// Every mutation takes the WORKER's lock (the employee's when an owner acts),
+// including edits and manual entries.
 export const executeWorkSessionOperation = async (
   db: Firestore, uid: string, raw: unknown, clock: () => number = Date.now
 ): Promise<WorkSessionResult> => {
   const request = validateRequest(raw);
   const hash = requestHash(request);
   const receiptRef = db.collection("WorkSessionOperations").doc(uid).collection("requests").doc(request.requestId);
-  const lockRef = db.collection("WorkSessionLocks").doc(uid);
+  // Owner mode: the owner (uid) changes an employee's (workerId) records.
+  const ownerMode = !!request.workerId && request.workerId !== uid;
+  const workerId = ownerMode ? request.workerId as string : uid;
+  const lockRef = db.collection("WorkSessionLocks").doc(workerId);
   const creating = request.action === "clockIn" || request.action === "addManual";
   const sessionId = creating ? createHash("sha256").update(`${uid}:${request.requestId}`).digest("hex") :
     request.sessionId as string;
@@ -142,7 +165,9 @@ export const executeWorkSessionOperation = async (
     const now = clock();
     const userSnap = await tx.get(db.collection("Users").doc(uid));
     const user = userSnap.data();
-    const worker = await requireWorker(db, tx, user, uid, request, now);
+    const worker = ownerMode ?
+      await requireOwnerOf(db, tx, user, uid, workerId, request) :
+      await requireWorker(db, tx, user, uid, request, now);
     const receipt = await tx.get(receiptRef);
     if (receipt.exists) {
       if (receipt.data()?.requestHash !== hash) {
@@ -155,7 +180,7 @@ export const executeWorkSessionOperation = async (
     let activeSessionId: string | null = lock?.activeSessionId || null;
     let reviewSessionIds: string[] = Array.isArray(lock?.reviewSessionIds) ? [...lock.reviewSessionIds] : [];
     const snapshot = await tx.get(ref);
-    if (!creating && (!snapshot.exists || snapshot.data()?.cleanerId !== uid)) {
+    if (!creating && (!snapshot.exists || snapshot.data()?.cleanerId !== workerId)) {
       fail("permission-denied", "This work session is not available to your account.");
     }
     if (creating && snapshot.exists) fail("already-exists", "This session already exists.");
@@ -165,6 +190,9 @@ export const executeWorkSessionOperation = async (
     const before = creating ? null : snapshot.data() as WorkSession;
     if (before && worker.role === "Employee" && before.companyId !== worker.companyId) {
       fail("permission-denied", "This record belongs to a company you have left.");
+    }
+    if (before && worker.role === "Owner" && before.companyId !== worker.companyId) {
+      fail("permission-denied", "This record is not part of your team's hours.");
     }
     if (before && request.expectedRevision !== undefined && request.expectedRevision !== (before.revision ?? 0)) {
       fail("failed-precondition", "This record changed while you were editing. Close the form and reload it.");
@@ -178,6 +206,11 @@ export const executeWorkSessionOperation = async (
         if (worker.role === "Cleaner") requireNewWorkAccess(user as Record<string, unknown>, now);
         if (activeSessionId || reviewSessionIds.length) {
           fail("failed-precondition", "Finish or review your existing sessions before clocking in.");
+        }
+      } else if (worker.role === "Owner") {
+        validateInterval(request.startedAt, request.endedAt, now, config.hardCapHours);
+        if (now - (request.startedAt as number) > OWNER_MANUAL_MAX_AGE_DAYS * 24 * HOUR_MS) {
+          fail("invalid-argument", `Entries can be added for the last ${OWNER_MANUAL_MAX_AGE_DAYS} days.`);
         }
       } else {
         requireWorkOnboarding(user as Record<string, unknown>);
@@ -197,9 +230,18 @@ export const executeWorkSessionOperation = async (
           fail("permission-denied", "You are not assigned to an eligible job. Record general work instead.");
         }
       }
-      session = makeSession(sessionId, uid, request, user as Record<string, unknown>, job, config, now);
-      if (worker.role === "Employee") session.companyId = worker.companyId;
-      await checkOverlap(db, tx, uid, session.startedAt, session.endedAt ?? session.autoStopAt);
+      // Owners never pass their own pay rate onto an employee's entry.
+      const rateSource = worker.role === "Owner" ? {} : user as Record<string, unknown>;
+      session = makeSession(sessionId, workerId, request, rateSource, job, config, now);
+      if (worker.role !== "Cleaner") session.companyId = worker.companyId;
+      if (worker.role === "Owner") {
+        // The owner is the authority on their team's hours: counted at once.
+        session.source = "manualOwner";
+        session.status = "confirmed";
+        session.durationMs = (session.endedAt as number) - session.startedAt;
+        session.estimatedDurationMs = 0;
+      }
+      await checkOverlap(db, tx, workerId, session.startedAt, session.endedAt ?? session.autoStopAt);
       if (request.action === "clockIn") activeSessionId = session.id;
     } else {
       session = {...before as WorkSession};
@@ -231,7 +273,7 @@ export const executeWorkSessionOperation = async (
             return result;
           } else {
             validateInterval(session.startedAt, now, now, session.timingConfig.hardCapHours);
-            await checkOverlap(db, tx, uid, session.startedAt, now, session.id);
+            await checkOverlap(db, tx, workerId, session.startedAt, now, session.id);
             session.status = "confirmed";
             session.endedAt = now;
             session.durationMs = now - session.startedAt;
@@ -276,6 +318,9 @@ export const executeWorkSessionOperation = async (
         session.stopReason = "cleanerReviewRequested";
         reviewSessionIds = [...new Set([...reviewSessionIds, session.id])];
       } else if (request.action === "discard") {
+        if (worker.role === "Owner" && session.status === "active") {
+          fail("failed-precondition", "This shift is still running. Delete it after it ends.");
+        }
         if (session.status === "discarded") {
           const result = sessionResult(session);
           tx.set(receiptRef, {cleanerId: uid, requestHash: hash, result, createdAt: now});
@@ -297,7 +342,7 @@ export const executeWorkSessionOperation = async (
             entitlementEnd(user as Record<string, unknown>) < (request.endedAt as number)) {
           fail("permission-denied", "Manual work must finish within your recorded subscription access period.");
         }
-        await checkOverlap(db, tx, uid, request.startedAt as number, request.endedAt as number, session.id);
+        await checkOverlap(db, tx, workerId, request.startedAt as number, request.endedAt as number, session.id);
         session.startedAt = request.startedAt as number;
         session.endedAt = request.endedAt as number;
         session.status = "confirmed";
@@ -326,6 +371,7 @@ export const executeWorkSessionOperation = async (
       audit.beforeWorkDetails = before?.workDetails ?? null;
       audit.afterWorkDetails = session.workDetails ?? null;
     }
+    if (worker.role === "Owner") audit.actorRole = "owner";
     if (!recoveryAudit) session.editHistory = [...session.editHistory, audit].slice(-20);
     session.updatedAt = now;
     session.revision = (before?.revision ?? 0) + 1;
@@ -334,10 +380,22 @@ export const executeWorkSessionOperation = async (
     tx.set(ref, session);
     tx.set(ref.collection("history").doc(request.requestId), audit);
     tx.set(lockRef, {
-      cleanerId: uid, activeSessionId, reviewSessionIds, revision: (lock?.revision || 0) + 1, updatedAt: now,
+      cleanerId: workerId, activeSessionId, reviewSessionIds, revision: (lock?.revision || 0) + 1, updatedAt: now,
     });
     if (recoveryAudit) {
       tx.set(db.collection("Notifications").doc(`work-session-review-${session.id}`), reviewNotification(session, now));
+    }
+    if (worker.role === "Owner") {
+      // Tell the employee; notifyWorkOwnerChange sends the push from server data.
+      tx.set(db.collection("Notifications").doc(ownerChangeNotificationId(session.id, request.requestId)), {
+        type: OWNER_CHANGE_NOTIFICATION, fromUserId: uid, toUserId: workerId, workSessionId: session.id,
+        requestId: request.requestId, action: request.action,
+        ...ownerChangeMessage({
+          action: request.action, ownerName: String(user?.name || ""), startedAt: session.startedAt,
+          timeZone: session.reportingTimeZone, note: request.note,
+        }),
+        timestamp: new Date(now), read: false,
+      });
     }
     tx.set(receiptRef, {cleanerId: uid, requestHash: hash, result, createdAt: now});
     return result;
