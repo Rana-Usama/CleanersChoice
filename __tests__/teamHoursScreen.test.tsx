@@ -150,10 +150,28 @@ describe('Team Hours screen', () => {
     });
   });
 
-  it('opens Manage team from the header', async () => {
+  it('opens Manage team', async () => {
     await act(async () => {
       byLabel('Manage team').props.onPress();
     });
     expect(navigation.navigate).toHaveBeenCalledWith('Team');
+  });
+
+  it('adds employees from the header and from the actions, with people clocked in', async () => {
+    const adds = renderer.root
+      .findAllByType(TouchableOpacity)
+      .filter(node => node.props.accessibilityLabel === 'Add employee');
+    // Header + action card.
+    expect(adds).toHaveLength(2);
+    for (const add of adds) {
+      await act(async () => {
+        add.props.onPress();
+      });
+    }
+    expect(
+      navigation.navigate.mock.calls.filter(
+        (call: any[]) => call[0] === 'AddEmployee',
+      ),
+    ).toHaveLength(2);
   });
 });

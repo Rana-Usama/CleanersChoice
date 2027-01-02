@@ -2,7 +2,7 @@ import {createHash, randomInt} from "node:crypto";
 import type {DocumentReference, Firestore, Transaction} from "firebase-admin/firestore";
 import {entitlementEnd} from "../workSessions/model";
 import {
-  Company, CompanyInvite, CompanyMember, generateInviteCode, INVITE_TTL_MS, inviteEmailAllows, inviteState,
+  Company, CompanyInvite, CompanyMember, generateInviteCode, RosterEntry, INVITE_TTL_MS, inviteEmailAllows, inviteState,
   joinedWithOtherInvite, maskEmail, normalizeInviteCode, TEAM_JOIN_NOTIFICATION, teamJoinNotificationId,
   normalizeOptionalEmail, normalizeOptionalPhone, normalizePersonName, TEAM_COLLECTIONS, TEAM_LIMITS,
   TeamAction, teamFail, TeamRequest, TeamResult,
@@ -116,6 +116,8 @@ export const executeTeamOperation = async (
   const invites = db.collection(TEAM_COLLECTIONS.invites);
   const inviteRef = (code: string) => invites.doc(code) as DocumentReference;
   const companyRef = (id: string) => db.collection(TEAM_COLLECTIONS.companies).doc(id) as DocumentReference;
+  const rosterRef = (companyId: string, memberId: string) =>
+    companyRef(companyId).collection(TEAM_COLLECTIONS.roster).doc(memberId) as DocumentReference;
   const memberRef = (companyId: string, memberId: string) =>
     companyRef(companyId).collection(TEAM_COLLECTIONS.members).doc(memberId) as DocumentReference;
 
@@ -149,8 +151,9 @@ export const executeTeamOperation = async (
       return receipt.data()?.result as TeamResult;
     }
     // All reads happen above/inside each branch before the first write.
-    const writes: Array<[DocumentReference, Data, boolean]> = [];
+    const writes: Array<[DocumentReference, Data | null, boolean | "delete"]> = [];
     const write = (ref: DocumentReference, data: object, merge = false) => writes.push([ref, data as Data, merge]);
+    const remove = (ref: DocumentReference) => writes.push([ref, null, "delete"]);
     let result: TeamResult;
 
     // Picks an unused code; collisions are astronomically rare but still checked.
@@ -255,6 +258,11 @@ export const executeTeamOperation = async (
       write(inviteRef(code), {status: "accepted", acceptedBy: uid, acceptedAt: now}, true);
       write(memberRef(invite.companyId, uid), member);
       write(userRef, {companyId: invite.companyId}, true);
+      // What coworkers see: name, join date and on-shift status only.
+      const roster: RosterEntry = {
+        uid, name: member.name, role: "employee", joinedAt: now, onShiftSince: null, updatedAt: now,
+      };
+      write(rosterRef(invite.companyId, uid), roster);
       // In-app notice for the owner; notifyTeamJoin turns it into a push.
       write(db.collection("Notifications").doc(teamJoinNotificationId(code)) as DocumentReference,
         teamJoinNotice(member, invite.companyId, now));
@@ -288,6 +296,7 @@ export const executeTeamOperation = async (
       }
       // Only clear the link that points at THIS company.
       if (memberUser?.companyId === companyId) write(memberUserRef, {companyId: null}, true);
+      remove(rosterRef(companyId, memberId));
       result = {action: request.action, memberId};
       break;
     }
@@ -295,9 +304,10 @@ export const executeTeamOperation = async (
       return teamFail("invalid-argument", "Unsupported team action.");
     }
 
-    for (const [ref, data, merge] of writes) {
-      if (merge) tx.set(ref, data, {merge: true});
-      else tx.set(ref, data);
+    for (const [ref, data, mode] of writes) {
+      if (mode === "delete") tx.delete(ref);
+      else if (mode) tx.set(ref, data as Data, {merge: true});
+      else tx.set(ref, data as Data);
     }
     tx.set(receiptRef, {action: request.action, requestHash: hash, result, createdAt: now});
     return result;

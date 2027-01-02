@@ -97,6 +97,22 @@ export const TeamDashboardCard = () => {
           </>
         )}
       </View>
+      {employees > 0 || invites > 0 ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Add employee"
+          activeOpacity={0.8}
+          hitSlop={{top: 8, bottom: 8, left: 6, right: 6}}
+          onPress={() => navigation.navigate('AddEmployee')}
+          style={styles.add}>
+          <Icon
+            name="account-plus-outline"
+            size={16}
+            color={Colors.gradient1}
+          />
+          <Text style={styles.addText}>Add</Text>
+        </TouchableOpacity>
+      ) : null}
       <Icon name="chevron-right" size={20} color={Colors.gray400} />
     </TouchableOpacity>
   );
@@ -148,4 +164,18 @@ const styles = StyleSheet.create({
     color: Colors.secondaryText,
   },
   loader: {alignSelf: 'flex-start', marginTop: 6},
+  add: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: Colors.blueBg200,
+  },
+  addText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12.5,
+    color: Colors.gradient1,
+  },
 });

@@ -2,12 +2,12 @@ import React, {useState} from 'react';
 import {
   ActivityIndicator,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import {FocusAwareStatusBar} from '../../components/ui/FocusAwareStatusBar';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {useNavigation} from '@react-navigation/native';
@@ -59,7 +59,7 @@ const MyHours = () => {
 
   return (
     <View style={s.safe}>
-      <StatusBar
+      <FocusAwareStatusBar
         barStyle="light-content"
         translucent
         backgroundColor="transparent"

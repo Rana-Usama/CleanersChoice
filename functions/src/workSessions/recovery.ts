@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import type {Firestore} from "firebase-admin/firestore";
 import type {WorkSession} from "./model";
+import {TEAM_COLLECTIONS} from "../team/model";
 import {jobChangeReason, planSessionRecovery, RecoveryTrigger, reviewNotification} from "./recoveryState";
 
 // Same lock and audit schema as human operations; repeat delivery is a no-op.
@@ -14,6 +15,11 @@ export const recoverWorkSession = async (
   const lockRef = db.collection("WorkSessionLocks").doc(current.cleanerId);
   const lockSnap = await tx.get(lockRef);
   const lock = lockSnap.data() || {};
+  // An employee's shift that stops by itself must also clear their "on shift"
+  // dot for coworkers (read now: every read comes before the first write).
+  const rosterRef = current.companyId ? db.collection(TEAM_COLLECTIONS.companies).doc(current.companyId)
+    .collection(TEAM_COLLECTIONS.roster).doc(current.cleanerId) : null;
+  const rosterOnShift = rosterRef ? !!(await tx.get(rosterRef)).data()?.onShiftSince : false;
   const now = clock();
   const plan = planSessionRecovery(current, trigger, now);
   if (!plan) return false;
@@ -21,6 +27,9 @@ export const recoverWorkSession = async (
   const reviews = Array.isArray(lock?.reviewSessionIds) ? lock.reviewSessionIds as string[] : [];
   tx.set(ref, plan.session);
   tx.set(ref.collection("history").doc(historyId), plan.audit);
+  if (rosterRef && rosterOnShift && plan.session.status !== "active") {
+    tx.set(rosterRef, {onShiftSince: null, updatedAt: now}, {merge: true});
+  }
   tx.set(lockRef, {
     cleanerId: current.cleanerId, activeSessionId: lock?.activeSessionId || current.id,
     reviewSessionIds: [...new Set([...reviews, current.id])], revision: (lock?.revision || 0) + 1, updatedAt: now,

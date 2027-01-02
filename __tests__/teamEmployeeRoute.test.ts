@@ -105,3 +105,7 @@ describe('leaving and deleting', () => {
     ).not.toBeNull();
   });
 });
+
+it('keeps employees on the Company tab', () => {
+  expect(employeeRedirect(joined, 'EmployeeCompany')).toBeNull();
+});

@@ -1,7 +1,17 @@
 import React from 'react';
 import Renderer, {act} from 'react-test-renderer';
-import {Linking, Text, TextInput, TouchableOpacity} from 'react-native';
+import {
+  Linking,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+} from 'react-native';
+import {Modal} from 'react-native';
 import EmployeeProfile from '../src/screens/employeeflow/EmployeeProfile';
+import {signOutUser} from '../src/utils/signOut';
+import {showToast} from '../src/utils/ToastMessage';
+import {EmployeeAccountError} from '../src/services/employeeAccountService';
 
 let mockWork: any;
 const mockReset = jest.fn();
@@ -18,7 +28,13 @@ jest.mock('../src/components/AlertProvider', () => ({
   useAppAlert: () => ({showAlert: (options: any) => mockAlert(options)}),
 }));
 jest.mock('../src/services/employeeAccountService', () => ({
-  EmployeeAccountError: class extends Error {},
+  EmployeeAccountError: class extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
   leaveTeam: (id: string) => mockLeave(id),
   deleteEmployeeAccount: (input: any) => mockDelete(input),
 }));
@@ -77,6 +93,8 @@ const pressAlertButton = async (style: string) => {
 
 beforeEach(async () => {
   [mockReset, mockLeave, mockDelete, mockAlert].forEach(fn => fn.mockReset());
+  (signOutUser as jest.Mock).mockReset();
+  (showToast as jest.Mock).mockReset();
   mockWork = {
     uid: 'jess',
     user: {
@@ -100,8 +118,8 @@ it('shows the employee, their company and the account options', () => {
     'Sparkle Home Cleaning',
     'Notifications',
     'Leave company',
-    'Sign out',
-    'Delete account',
+    'Logout',
+    'Delete Account',
   ].forEach(label => expect(screen).toContain(label));
 });
 
@@ -130,24 +148,113 @@ it('asks to clock out first before leaving or deleting', async () => {
   });
   await tap('Leave company');
   expect(mockAlert.mock.calls[0][0].title).toBe('Clock out first');
-  await tap('Delete account');
+  await tap('Delete Account');
   expect(mockAlert.mock.calls[1][0].title).toBe('Clock out first');
   expect(mockLeave).not.toHaveBeenCalled();
 });
 
-it('deletes the account only with the password, then returns to the start', async () => {
+/** Presses a button by its visible text inside the confirmation pop-up. */
+// The confirmation pop-up is the fade Modal (the password sheet is another).
+const popup = () =>
+  renderer.root
+    .findAllByType(Modal)
+    .find(node => node.props.animationType === 'fade')!;
+const pressInPopup = async (label: string) => {
+  const target = popup()
+    .findAll(node => typeof node.props.onPress === 'function')
+    .reverse()
+    .find(node =>
+      node
+        .findAllByType(Text)
+        .some(child => [child.props.children].flat().includes(label)),
+    );
+  if (!target) {
+    throw new Error(`No pop-up button "${label}"`);
+  }
+  await act(async () => {
+    await target.props.onPress();
+  });
+};
+const popupOpen = () => popup().props.visible;
+
+it('logs out after the same confirmation as Settings', async () => {
+  await tap('Logout');
+  expect(popupOpen()).toBe(true);
+  expect(text()).toContain(
+    'Are you sure you want to log out from your account?',
+  );
+  await pressInPopup('Cancel');
+  expect(popupOpen()).toBe(false);
+  expect(signOutUser).not.toHaveBeenCalled();
+
+  await tap('Logout');
+  await pressInPopup('Logout');
+  expect(signOutUser).toHaveBeenCalled();
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({title: 'Logged Out'}),
+  );
+  expect(mockReset).toHaveBeenCalledWith({
+    index: 0,
+    routes: [{name: 'SignIn'}],
+  });
+});
+
+it('deletes with the same confirmation as Settings, using the saved password', async () => {
   mockDelete.mockResolvedValue(undefined);
-  await tap('Delete account');
-  expect(text()).toContain('Delete your account?');
+  await tap('Delete Account');
+  expect(popupOpen()).toBe(true);
+  expect(text()).toContain(
+    'Are you sure you want to permanently delete your account?',
+  );
   expect(text()).toContain('stay with the company');
+  // No password field in the normal flow.
+  expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
+  await pressInPopup('Delete');
+  expect(mockDelete).toHaveBeenCalledWith({password: '', companyId: 'owner'});
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({title: 'Account Deleted'}),
+  );
+  expect(mockReset).toHaveBeenCalledWith({
+    index: 0,
+    routes: [{name: 'OnBoarding'}],
+  });
+});
+
+it('cancels the delete confirmation without deleting', async () => {
+  await tap('Delete Account');
+  await pressInPopup('Cancel');
+  expect(popupOpen()).toBe(false);
+  expect(mockDelete).not.toHaveBeenCalled();
+});
+
+it('asks for the password only when none is saved on this phone', async () => {
+  mockDelete
+    .mockRejectedValueOnce(
+      new (EmployeeAccountError as any)(
+        'missing-password',
+        'Enter your password to continue.',
+      ),
+    )
+    .mockResolvedValueOnce(undefined);
+  await tap('Delete Account');
+  await pressInPopup('Delete');
+  expect(popupOpen()).toBe(false);
+  expect(text()).toContain('Confirm your password');
   await act(async () => {
     renderer.root
       .findAllByType(TextInput)
       .find(node => node.props.accessibilityLabel === 'Password')!
       .props.onChangeText('secret1');
   });
-  await tap('Delete my account');
-  expect(mockDelete).toHaveBeenCalledWith({
+  // The sheet's button (the profile row has the same label).
+  await act(async () => {
+    await renderer.root
+      .findAllByType(TouchableOpacity)
+      .filter(node => node.props.accessibilityLabel === 'Delete Account')
+      .at(-1)!
+      .props.onPress();
+  });
+  expect(mockDelete).toHaveBeenLastCalledWith({
     password: 'secret1',
     companyId: 'owner',
   });
@@ -155,4 +262,41 @@ it('deletes the account only with the password, then returns to the start', asyn
     index: 0,
     routes: [{name: 'OnBoarding'}],
   });
+});
+
+it('explains an out-of-date saved password', async () => {
+  mockDelete.mockRejectedValueOnce(
+    new (EmployeeAccountError as any)(
+      'wrong-password',
+      'That password is not right.',
+    ),
+  );
+  await tap('Delete Account');
+  await pressInPopup('Delete');
+  expect(text()).toContain('Your saved password is out of date');
+});
+
+it('shows other failures as a toast and stays signed in', async () => {
+  mockDelete.mockRejectedValueOnce(
+    new (EmployeeAccountError as any)(
+      'network',
+      'No connection. Reconnect and try again.',
+    ),
+  );
+  await tap('Delete Account');
+  await pressInPopup('Delete');
+  expect(showToast).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'Delete Failed',
+      message: 'No connection. Reconnect and try again.',
+    }),
+  );
+  expect(text()).not.toContain('Confirm your password');
+  expect(mockReset).not.toHaveBeenCalled();
+});
+
+it('uses dark status bar icons on the white screen', () => {
+  expect(renderer.root.findByType(StatusBar).props.barStyle).toBe(
+    'dark-content',
+  );
 });

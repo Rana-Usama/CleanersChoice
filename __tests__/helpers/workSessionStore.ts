@@ -77,7 +77,7 @@ export class Store {
   }
   runTransaction(callback: any) {
     const result = this.queue.then(async () => {
-      const writes: Array<[string, any, boolean]> = [];
+      const writes: Array<[string, any, boolean | 'delete']> = [];
       const tx = {
         get: async (ref: Ref | Query) => {
           if (writes.length) {throw new Error('Read after write');}
@@ -89,10 +89,16 @@ export class Store {
         },
         set: (ref: Ref, value: any, options?: {merge?: boolean}) =>
           writes.push([ref.path, clone(value), options?.merge === true]),
+        delete: (ref: Ref) => writes.push([ref.path, null, 'delete']),
       };
       const answer = await callback(tx);
-      writes.forEach(([path, data, merge]) =>
-        this.docs.set(path, merge ? {...(this.docs.get(path) || {}), ...data} : data));
+      writes.forEach(([path, data, merge]) => {
+        if (merge === 'delete') {
+          this.docs.delete(path);
+        } else {
+          this.docs.set(path, merge ? {...(this.docs.get(path) || {}), ...data} : data);
+        }
+      });
       return answer;
     });
     this.queue = result.catch(() => undefined);

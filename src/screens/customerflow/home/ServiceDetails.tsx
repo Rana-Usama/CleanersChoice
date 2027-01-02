@@ -36,54 +36,15 @@ import Fontisto from 'react-native-vector-icons/Fontisto';
 import Feather from 'react-native-vector-icons/Feather';
 import ImageView from 'react-native-image-viewing';
 import ServicePackage from '../../../components/ServicePackage';
+import {SERVICE_TYPES} from '../../../constants/serviceTypes';
 
 import GuestAuthModal from '../../../components/GuestAuthModal';
 import {BlurView} from '@react-native-community/blur';
 
 const {width} = Dimensions.get('window');
 
-const items = [
-  {
-    id: '11',
-    name: 'Window Cleaning',
-    icon: 'window-open',
-  },
-  {
-    id: '22',
-    name: 'Chimney Cleaning',
-    icon: 'fireplace',
-  },
-  {
-    id: '33',
-    name: 'Carpet Cleaning',
-    icon: 'vacuum',
-  },
-  {
-    id: '44',
-    name: 'Residential Cleaning',
-    icon: 'home',
-  },
-  {
-    id: '55',
-    name: 'Pressure Washing',
-    icon: 'water-pump',
-  },
-  {
-    id: '66',
-    name: 'Car Washing',
-    icon: 'car-wash',
-  },
-  {
-    id: '77',
-    name: 'Lawn Care',
-    icon: 'leaf',
-  },
-  {
-    id: '88',
-    name: 'Others',
-    icon: 'dots-horizontal',
-  },
-];
+// Shared catalogue (also used by the employee Company tab).
+const items = SERVICE_TYPES;
 
 /** Firestore Timestamp (live or serialized through nav params), Date or ms. */
 const toDateSafe = (value: any): Date => {

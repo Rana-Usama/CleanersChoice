@@ -15,6 +15,10 @@ jest.mock('../src/hooks/useCompanyName', () => ({
   useCompanyName: () => 'Sparkle Home Cleaning',
 }));
 jest.mock('../src/utils/ExitApp', () => ({useExitAppOnBack: () => undefined}));
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({navigate: mockNavigate}),
+}));
 jest.mock('@react-native-firebase/auth', () => () => ({}));
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
@@ -91,6 +95,7 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  mockNavigate.mockClear();
   act(() => renderer?.unmount());
   jest.useRealTimers();
 });
@@ -181,4 +186,65 @@ it('asks to fix a forgotten clock-out before clocking in again', async () => {
     await button('Fix the session you did not clock out of').props.onPress();
   });
   expect(mockWork.review).toHaveBeenCalledWith(mockWork.reviews[0]);
+});
+
+it('opens the Company tab from the company name', async () => {
+  await render();
+  await act(async () => {
+    await button('Company details').props.onPress();
+  });
+  expect(mockNavigate).toHaveBeenCalledWith('EmployeeCompany');
+});
+
+it('keeps the header inside the scroll view so the status pill is never clipped', async () => {
+  await render();
+  const {ScrollView} = jest.requireActual('react-native');
+  const scroll = renderer.root.findByType(ScrollView);
+  expect(scroll.findAllByType('LinearGradient' as any)).toHaveLength(1);
+  expect(
+    scroll
+      .findAllByType(Text)
+      .some(node => node.props.children === 'Not clocked in'),
+  ).toBe(true);
+});
+
+it("lists today's shifts, newest first, with the running one live", async () => {
+  mockWeek = [
+    {status: 'confirmed', startedAt: NOW - 24 * HOUR, durationMs: 3 * HOUR},
+    {
+      id: 'a',
+      status: 'confirmed',
+      startedAt: NOW - 3 * HOUR, // 6:30 AM
+      endedAt: NOW - 2.5 * HOUR, // 7:00 AM
+      durationMs: 0.5 * HOUR,
+      workDetails: 'Kitchen prep',
+    },
+  ];
+  mockWork.current = running({startedAt: NOW - HOUR}); // 8:30 AM
+  await render();
+  const screen = text();
+  expect(screen).toContain("Today's activity");
+  expect(screen).toMatch(/8:30 AM\s+–\s+now/);
+  expect(screen).toMatch(/6:30 AM\s+–\s+7:00 AM/);
+  expect(screen).toContain('Kitchen prep');
+  expect(screen).toContain('0h 30m');
+  expect(screen.indexOf('8:30 AM')).toBeLessThan(screen.indexOf('6:30 AM'));
+  // Yesterday's shift is not in today's list.
+  expect(screen).not.toContain('No shifts yet today');
+});
+
+it('shows an empty state, and links to My Hours and Profile', async () => {
+  await render();
+  expect(text()).toContain('No shifts yet today');
+  await pressText('See all hours');
+  await act(async () => {
+    await button('This week hours').props.onPress();
+    await button('Your profile').props.onPress();
+  });
+  expect(mockNavigate.mock.calls.map(call => call[0])).toEqual([
+    'EmployeeHours',
+    'EmployeeHours',
+    'EmployeeProfile',
+  ]);
+  expect(text()).toContain('JL'); // initials avatar
 });

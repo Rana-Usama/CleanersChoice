@@ -5,6 +5,7 @@ export type {
   MemberRole,
   MemberStatus,
   CompanyMember,
+  RosterEntry,
   InviteStatus,
   InviteState,
   CompanyInvite,

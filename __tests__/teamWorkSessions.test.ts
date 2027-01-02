@@ -275,3 +275,63 @@ describe('work details ("what did you work on")', () => {
     ).rejects.toMatchObject({code: 'invalid-argument'});
   });
 });
+
+describe('coworkers\u2019 "on shift" dot', () => {
+  const roster = () => store.docs.get('Companies/owner/Roster/jess');
+  const {recoverWorkSession} = jest.requireActual(
+    '../functions/src/workSessions/recovery',
+  );
+
+  it('turns on at clock-in and off at clock-out', async () => {
+    store.docs.set('Companies/owner/Roster/jess', {
+      uid: 'jess',
+      name: 'Jessica',
+      joinedAt: 1,
+    });
+    const {sessionId} = await clockIn();
+    expect(roster()).toMatchObject({
+      onShiftSince: BASE,
+      name: 'Jessica',
+      joinedAt: 1,
+    });
+    now += 2 * HOUR_MS;
+    await run({action: 'clockOut', sessionId});
+    expect(roster()).toMatchObject({onShiftSince: null});
+  });
+
+  it('creates the entry for employees who joined before the roster existed', async () => {
+    await clockIn();
+    expect(roster()).toMatchObject({
+      uid: 'jess',
+      name: 'Jessica',
+      role: 'employee',
+      onShiftSince: BASE,
+    });
+  });
+
+  it('turns off when the shift stops by itself (reconcile or the scheduled sweep)', async () => {
+    const first = await clockIn();
+    now += 13 * HOUR_MS;
+    await run({action: 'reconcile', sessionId: first.sessionId});
+    expect(roster().onShiftSince).toBeNull();
+
+    // Fix it, start again, and let the scheduled recovery stop it instead.
+    await run({
+      action: 'confirm',
+      sessionId: first.sessionId,
+      startedAt: BASE,
+      endedAt: BASE + HOUR_MS,
+    });
+    const second = await clockIn();
+    expect(roster().onShiftSince).toBe(now);
+    now += 13 * HOUR_MS;
+    await recoverWorkSession(
+      store as any,
+      second.sessionId,
+      {reason: 'deadline', occurredAt: now - HOUR_MS, eventId: 'sweep-1'},
+      () => now,
+    );
+    expect(session(second.sessionId).status).toBe('needsReview');
+    expect(roster().onShiftSince).toBeNull();
+  });
+});

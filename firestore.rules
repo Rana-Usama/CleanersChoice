@@ -216,6 +216,11 @@ service cloud.firestore {
         || isSelf(cleanerId)
         || isAdmin();
 
+      // Team Time Clock: employees see their company's listing on the
+      // Company tab even while it is hidden from customers (the company id is
+      // the owner's uid). Single-document reads only.
+      allow get: if signedIn() && isActiveMember(cleanerId);
+
       allow create, update: if isSelf(cleanerId) && visibilityWithinEntitlement();
 
       allow delete: if isSelf(cleanerId) || isAdmin();
@@ -319,6 +324,13 @@ service cloud.firestore {
       match /Members/{memberId} {
         allow get: if signedIn() && (isSelf(companyId) || isSelf(memberId));
         allow list: if signedIn() && isSelf(companyId);
+        allow write: if false;
+      }
+
+      // Public team list (name, join date, on shift): the owner and ACTIVE
+      // coworkers. Written only by the server; removed people are deleted.
+      match /Roster/{memberId} {
+        allow read: if signedIn() && (isSelf(companyId) || isActiveMember(companyId));
         allow write: if false;
       }
     }

@@ -11,12 +11,14 @@ import {Colors, Fonts} from '../constants/Themes';
 import EmployeeClock from '../screens/employeeflow/EmployeeClock';
 import MyHours from '../screens/employeeflow/MyHours';
 import EmployeeProfile from '../screens/employeeflow/EmployeeProfile';
+import EmployeeCompany from '../screens/employeeflow/EmployeeCompany';
 
 // Route names are unique app-wide: the employee guard (utils/employeeRoute.ts)
 // checks the focused route's name, and the Customer app already has "Profile".
 export type EmployeeTabParamList = {
   EmployeeClock: undefined;
   EmployeeHours: undefined;
+  EmployeeCompany: undefined;
   EmployeeProfile: undefined;
 };
 
@@ -26,11 +28,16 @@ const TABS: Record<
 > = {
   EmployeeClock: {
     label: 'Clock',
-    icons: ['clock-time-four', 'clock-time-four-outline'],
+    // The filled clock is a solid disc at this size; the pill marks "active".
+    icons: ['clock-time-four-outline', 'clock-time-four-outline'],
   },
   EmployeeHours: {
     label: 'My Hours',
     icons: ['calendar-clock', 'calendar-clock-outline'],
+  },
+  EmployeeCompany: {
+    label: 'Company',
+    icons: ['office-building', 'office-building-outline'],
   },
   EmployeeProfile: {
     label: 'Profile',
@@ -40,19 +47,22 @@ const TABS: Record<
 
 const Tab = createBottomTabNavigator<EmployeeTabParamList>();
 
-/** Same look as the cleaner tab bar: slate bar, brand blue for the active tab. */
+/** White bar; the active tab gets a soft brand-blue pill behind its icon. */
 const EmployeeTabBar = ({state, navigation}: BottomTabBarProps) => {
   const insets = useSafeAreaInsets();
   return (
     <View
       style={[
         s.bar,
-        {height: RFPercentage(8.5) + insets.bottom, paddingBottom: insets.bottom},
+        {
+          height: RFPercentage(8.5) + insets.bottom,
+          paddingBottom: insets.bottom,
+        },
       ]}>
       {state.routes.map((route, index) => {
         const focused = state.index === index;
         const tab = TABS[route.name as keyof EmployeeTabParamList];
-        const color = focused ? Colors.gradient2 : Colors.secondaryText;
+        const color = focused ? Colors.gradient1 : Colors.secondaryText;
         return (
           <TouchableOpacity
             key={route.key}
@@ -66,11 +76,13 @@ const EmployeeTabBar = ({state, navigation}: BottomTabBarProps) => {
               }
             }}
             style={s.tab}>
-            <MaterialCommunityIcons
-              name={tab.icons[focused ? 0 : 1]}
-              size={24}
-              color={color}
-            />
+            <View style={[s.indicator, focused && s.indicatorOn]}>
+              <MaterialCommunityIcons
+                name={tab.icons[focused ? 0 : 1]}
+                size={22}
+                color={color}
+              />
+            </View>
             <Text style={[s.label, {color}]} numberOfLines={1}>
               {tab.label}
             </Text>
@@ -81,9 +93,11 @@ const EmployeeTabBar = ({state, navigation}: BottomTabBarProps) => {
   );
 };
 
-const renderTabBar = (props: BottomTabBarProps) => <EmployeeTabBar {...props} />;
+const renderTabBar = (props: BottomTabBarProps) => (
+  <EmployeeTabBar {...props} />
+);
 
-/** The Employee app: Clock · My Hours · Profile (Team Time Clock). */
+/** The Employee app: Clock · My Hours · Company · Profile (Team Time Clock). */
 const EmployeeNavigator = () => (
   <Tab.Navigator
     tabBar={renderTabBar}
@@ -91,6 +105,7 @@ const EmployeeNavigator = () => (
     screenOptions={{headerShown: false, tabBarHideOnKeyboard: true}}>
     <Tab.Screen name="EmployeeClock" component={EmployeeClock} />
     <Tab.Screen name="EmployeeHours" component={MyHours} />
+    <Tab.Screen name="EmployeeCompany" component={EmployeeCompany} />
     <Tab.Screen name="EmployeeProfile" component={EmployeeProfile} />
   </Tab.Navigator>
 );
@@ -102,7 +117,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    backgroundColor: 'rgba(241, 245, 249, 1)',
+    backgroundColor: Colors.white,
     borderTopWidth: 1,
     borderTopColor: Colors.lightBlueBorder,
   },
@@ -113,5 +128,13 @@ const s = StyleSheet.create({
     gap: 2,
     paddingTop: 6,
   },
-  label: {fontFamily: Fonts.fontMedium, fontSize: RFPercentage(1.5)},
+  indicator: {
+    width: 56,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  indicatorOn: {backgroundColor: Colors.blueBg200},
+  label: {fontFamily: Fonts.fontMedium, fontSize: RFPercentage(1.45)},
 });

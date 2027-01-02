@@ -1,16 +1,13 @@
 import React, {useRef, useState} from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Linking,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -20,6 +17,10 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import {Colors, Fonts} from '../../constants/Themes';
 import {useWorkSessions} from '../../components/work/WorkSessionProvider';
 import {WorkButton} from '../../components/work/WorkUI';
+import {BlurSheet} from '../../components/ui/BlurSheet';
+import ModalWrapper from '../../components/ModalWrapper';
+import CustomModal from '../../components/CustomModal';
+import {FocusAwareStatusBar} from '../../components/ui/FocusAwareStatusBar';
 import {useAppAlert} from '../../components/AlertProvider';
 import {useCompanyName} from '../../hooks/useCompanyName';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../../services/employeeAccountService';
 import {showToast} from '../../utils/ToastMessage';
 import {signOutUser} from '../../utils/signOut';
+import { RFPercentage } from 'react-native-responsive-fontsize';
 
 type RowProps = {
   icon: string;
@@ -126,6 +128,9 @@ const EmployeeProfile = () => {
 
   const [busy, setBusy] = useState<'signOut' | 'leave' | null>(null);
   const leaveRequest = useRef<string | null>(null);
+  // Same confirmation pop-ups as the Cleaner/Customer Settings screen.
+  const [confirm, setConfirm] = useState<'logout' | 'delete' | null>(null);
+  // Fallback only: no saved password on this phone (or it is out of date).
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -138,15 +143,21 @@ const EmployeeProfile = () => {
       variant: 'info',
     });
 
-  const signOut = async () => {
+  const logOut = async () => {
     setBusy('signOut');
     try {
       await signOutUser();
+      showToast({
+        type: 'success',
+        title: 'Logged Out',
+        message: 'You have been logged out successfully.',
+      });
+      setConfirm(null);
       navigation.reset({index: 0, routes: [{name: 'SignIn'}]});
     } catch {
       showToast({
         type: 'error',
-        title: 'Sign out failed',
+        title: 'Logout failed',
         message: 'Please try again.',
       });
     } finally {
@@ -210,30 +221,52 @@ const EmployeeProfile = () => {
       clockOutFirst('delete your account');
       return;
     }
-    setPassword('');
-    setDeleteError('');
-    setDeleteOpen(true);
+    setConfirm('delete');
   };
 
-  const confirmDelete = async () => {
+  /**
+   * Like Settings: re-authenticates with the password saved at login. Only
+   * when that is missing or out of date does it ask for the password.
+   * Behind the scenes the employee also leaves the company first, so the
+   * owner's team updates (employeeAccountService).
+   */
+  const deleteAccount = async (typedPassword?: string) => {
+    const typed = typedPassword !== undefined;
     setDeleting(true);
     setDeleteError('');
     try {
-      await deleteEmployeeAccount({password, companyId});
+      await deleteEmployeeAccount({password: typedPassword ?? '', companyId});
+      setConfirm(null);
       setDeleteOpen(false);
       showToast({
         type: 'success',
-        title: 'Account deleted',
-        message: 'Your account has been permanently deleted.',
+        title: 'Account Deleted',
+        message:
+          'Your account and all associated data have been permanently removed.',
       });
       navigation.reset({index: 0, routes: [{name: 'OnBoarding'}]});
     } catch (error) {
-      setDeleteError(
+      const code = error instanceof EmployeeAccountError ? error.code : '';
+      const message =
         error instanceof EmployeeAccountError ||
-          error instanceof TeamServiceError
+        error instanceof TeamServiceError
           ? error.message
-          : 'Could not delete your account. Try again.',
-      );
+          : 'Could not delete your account. Try again.';
+      if (typed) {
+        setDeleteError(message);
+      } else if (code === 'missing-password' || code === 'wrong-password') {
+        setConfirm(null);
+        setPassword('');
+        setDeleteError(
+          code === 'wrong-password'
+            ? 'Your saved password is out of date. Enter your current password.'
+            : '',
+        );
+        setDeleteOpen(true);
+      } else {
+        setConfirm(null);
+        showToast({type: 'error', title: 'Delete Failed', message});
+      }
     } finally {
       setDeleting(false);
     }
@@ -241,6 +274,11 @@ const EmployeeProfile = () => {
 
   return (
     <SafeAreaView style={s.safe} edges={['top']}>
+      <FocusAwareStatusBar
+        barStyle="dark-content"
+        translucent
+        backgroundColor="transparent"
+      />
       <ScrollView
         contentContainerStyle={s.content}
         showsVerticalScrollIndicator={false}>
@@ -269,7 +307,9 @@ const EmployeeProfile = () => {
           <Row
             icon="domain"
             label={companyName ?? '—'}
-            sub="Your hours go to this company"
+            sub="Owner, team and contact details"
+            disabled={!companyId}
+            onPress={() => navigation.navigate('EmployeeCompany')}
           />
         </View>
 
@@ -308,16 +348,16 @@ const EmployeeProfile = () => {
           ) : null}
           <Row
             icon="logout"
-            label="Sign out"
+            label="Logout"
             busy={busy === 'signOut'}
             disabled={!!busy}
-            onPress={signOut}
+            onPress={() => setConfirm('logout')}
             chevron={false}
           />
           <View style={s.divider} />
           <Row
             icon="trash-can-outline"
-            label="Delete account"
+            label="Delete Account"
             tone="danger"
             disabled={!!busy}
             onPress={openDelete}
@@ -325,67 +365,94 @@ const EmployeeProfile = () => {
         </View>
       </ScrollView>
 
-      <Modal
+      <BlurSheet
         visible={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        dismissible={!deleting}
+        sheetStyle={[
+          s.sheet,
+          {paddingBottom: Math.max(insets.bottom, 16) + 8},
+        ]}>
+        <View style={s.handle} />
+        <View style={s.sheetIcon}>
+          <MaterialCommunityIcons
+            name="trash-can-outline"
+            size={26}
+            color={Colors.red500}
+          />
+        </View>
+        <Text style={s.sheetTitle}>Confirm your password</Text>
+        <Text style={s.sheetBody}>
+          For your security, enter your password to permanently delete your
+          account.
+        </Text>
+        <TextInput
+          accessibilityLabel="Password"
+          value={password}
+          onChangeText={text => {
+            setPassword(text);
+            setDeleteError('');
+          }}
+          editable={!deleting}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="Enter your password to confirm"
+          placeholderTextColor={Colors.gray400}
+          style={[s.input, !!deleteError && s.inputError]}
+        />
+        {deleteError ? <Text style={s.error}>{deleteError}</Text> : null}
+        <WorkButton
+          variant="danger"
+          label="Delete Account"
+          busy={deleting}
+          disabled={deleting || !password}
+          onPress={() => deleteAccount(password)}
+        />
+        <WorkButton
+          variant="ghost"
+          label="Cancel"
+          disabled={deleting}
+          onPress={() => setDeleteOpen(false)}
+        />
+      </BlurSheet>
+
+      {/*
+        The same ModalWrapper + CustomModal pop-ups as Settings. Inside a
+        Modal so they also cover the tab bar (no tab switch mid-delete).
+      */}
+      <Modal
+        visible={confirm !== null}
         transparent
-        animationType="slide"
+        animationType="fade"
         statusBarTranslucent
-        onRequestClose={() => !deleting && setDeleteOpen(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={s.overlay}>
-          <TouchableWithoutFeedback
-            onPress={() => !deleting && setDeleteOpen(false)}>
-            <View style={s.backdrop} />
-          </TouchableWithoutFeedback>
-          <View
-            style={[s.sheet, {paddingBottom: Math.max(insets.bottom, 16) + 8}]}>
-            <View style={s.handle} />
-            <View style={s.sheetIcon}>
-              <MaterialCommunityIcons
-                name="trash-can-outline"
-                size={26}
-                color={Colors.red500}
-              />
-            </View>
-            <Text style={s.sheetTitle}>Delete your account?</Text>
-            <Text style={s.sheetBody}>
-              This permanently deletes your CleanersChoice login and profile,
-              and removes you from {companyName ?? 'your company'}. Hours you
-              already worked stay with the company for their records. This can't
-              be undone.
-            </Text>
-            <TextInput
-              accessibilityLabel="Password"
-              value={password}
-              onChangeText={text => {
-                setPassword(text);
-                setDeleteError('');
-              }}
-              editable={!deleting}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="Enter your password to confirm"
-              placeholderTextColor={Colors.gray400}
-              style={[s.input, !!deleteError && s.inputError]}
-            />
-            {deleteError ? <Text style={s.error}>{deleteError}</Text> : null}
-            <WorkButton
-              variant="danger"
-              label="Delete my account"
-              busy={deleting}
-              disabled={deleting || !password}
-              onPress={confirmDelete}
-            />
-            <WorkButton
-              variant="ghost"
-              label="Cancel"
-              disabled={deleting}
-              onPress={() => setDeleteOpen(false)}
-            />
-          </View>
-        </KeyboardAvoidingView>
+        onRequestClose={() => {
+          if (!deleting && busy !== 'signOut') {
+            setConfirm(null);
+          }
+        }}>
+        <ModalWrapper visible={confirm === 'logout'} blurAmount={10}>
+          <CustomModal
+            title="Logout"
+            subTitle="Are you sure you want to log out from your account?"
+            onPress={() => busy !== 'signOut' && setConfirm(null)}
+            onPress2={logOut}
+            loader={busy === 'signOut'}
+            buttonTitle="Logout"
+          />
+        </ModalWrapper>
+        <ModalWrapper visible={confirm === 'delete'} blurAmount={10}>
+          <CustomModal
+            title="Delete Account"
+            subTitle={`Are you sure you want to permanently delete your account? You'll be removed from ${
+              companyName ?? 'your company'
+            }. Hours you already worked stay with the company.`}
+            onPress={() => !deleting && setConfirm(null)}
+            onPress2={() => deleteAccount()}
+            loader={deleting}
+            buttonTitle="Delete"
+          />
+        </ModalWrapper>
       </Modal>
     </SafeAreaView>
   );
@@ -398,7 +465,7 @@ const s = StyleSheet.create({
   content: {padding: 16, gap: 10, paddingBottom: 32},
   heading: {
     fontFamily: Fonts.semiBold,
-    fontSize: 22,
+    fontSize: RFPercentage(2.2),
     color: Colors.slateText,
     marginBottom: 4,
   },
@@ -406,7 +473,7 @@ const s = StyleSheet.create({
     marginTop: 8,
     marginLeft: 4,
     fontFamily: Fonts.semiBold,
-    fontSize: 11.5,
+    fontSize: RFPercentage(1.4),
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: Colors.secondaryText,
@@ -461,15 +528,7 @@ const s = StyleSheet.create({
     color: Colors.secondaryText,
   },
   divider: {height: 1, backgroundColor: Colors.lightBlueBorder, marginLeft: 62},
-  overlay: {flex: 1, justifyContent: 'flex-end'},
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-  },
   sheet: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 10,
     gap: 10,

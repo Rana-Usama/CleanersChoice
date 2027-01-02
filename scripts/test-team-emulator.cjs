@@ -205,3 +205,23 @@ test('owner reads their team\'s sessions (Team Hours query), other owners cannot
   await denied(updateDoc(doc(jess, `Notifications/${notice.id}`), {body: 'changed'}));
   await updateDoc(doc(jess, `Notifications/${notice.id}`), {read: true});
 });
+
+test('rules: the team roster is for the owner and active coworkers only', async () => {
+  const roster = await getDocs(collection(client('jess'), 'Companies/owner/Roster'));
+  assert.ok(roster.docs.some(item => item.id === 'jess'));
+  assert.equal(roster.docs.some(item => item.id === 'gone'), false, 'removed people leave the roster');
+  await getDocs(collection(client('owner'), 'Companies/owner/Roster'));
+  await denied(getDocs(collection(client('gone'), 'Companies/owner/Roster')));
+  await denied(getDocs(collection(client('other'), 'Companies/owner/Roster')));
+  await denied(getDocs(collection(client('sam'), 'Companies/owner/Roster')));
+  await denied(setDoc(doc(client('jess'), 'Companies/owner/Roster/jess'), {name: 'Boss', onShiftSince: 1}));
+});
+
+test('rules: active members read the owner listing even while it is hidden', async () => {
+  // The seeded listing has no visibleUntil, so customers cannot see it.
+  await getDoc(doc(client('jess'), 'CleanerServices/owner'));
+  await denied(getDoc(doc(client('gone'), 'CleanerServices/owner')));
+  await denied(getDoc(doc(client('other'), 'CleanerServices/owner')));
+  await denied(getDocs(collection(client('jess'), 'CleanerServices')));
+  await denied(setDoc(doc(client('jess'), 'CleanerServices/owner'), {name: 'Mine'}));
+});

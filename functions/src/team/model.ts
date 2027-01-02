@@ -21,6 +21,8 @@ export const isUserRole = (value: unknown): value is UserRole =>
 export const TEAM_COLLECTIONS = Object.freeze({
   companies: "Companies",
   members: "Members",
+  /** Public team list for coworkers: Companies/{id}/Roster/{uid}. */
+  roster: "Roster",
   invites: "CompanyInvites",
 });
 
@@ -65,6 +67,22 @@ export interface CompanyMember {
   removedAt: number | null;
   /** Owner uid when removed, the employee's own uid when they left. */
   removedBy: string | null;
+  updatedAt: number;
+}
+
+/**
+ * What coworkers may see about each other (Companies/{id}/Roster/{uid}):
+ * name, join date and whether they are on shift. Member rows hold more (which
+ * invite was used, who removed whom), so employees never read those. Only
+ * ACTIVE employees have a roster entry; it is deleted on remove/leave.
+ */
+export interface RosterEntry {
+  uid: string;
+  name: string;
+  role: "employee";
+  joinedAt: number;
+  /** When the current shift started; null when not clocked in. */
+  onShiftSince: number | null;
   updatedAt: number;
 }
 

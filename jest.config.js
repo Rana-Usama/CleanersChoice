@@ -30,10 +30,26 @@ module.exports = {
    * budgets for the module load rather than the assertions.
    */
   testTimeout: 15000,
+  /**
+   * The preset's pattern plus React Navigation and every react-native-*
+   * package (e.g. react-native-responsive-fontsize), which ship ES modules. Without
+   * it any component importing @react-navigation/native (e.g. the shared
+   * BlurSheet / FocusAwareStatusBar) failed to parse unless the test mocked
+   * the whole package.
+   */
+  // The preset transforms .js/.ts/.tsx only; SVG components in src/assets are
+  // .jsx (e.g. CustomModal's icon). Jest merges this with the preset's map.
+  transform: {
+    '^.+\\.jsx$': 'babel-jest',
+  },
+  transformIgnorePatterns: [
+    'node_modules/(?!((jest-)?react-native(-[^/]+)?|@react-native(-community)?|@react-navigation)/)',
+  ],
   // See __mocks__/vectorIcons.js for why these are stubbed rather than
   // transformed.
   moduleNameMapper: {
     '^react-native-vector-icons/(.*)$': '<rootDir>/__mocks__/vectorIcons.js',
     '^react-native-linear-gradient$': '<rootDir>/__mocks__/linearGradient.js',
+    '^@react-native-community/blur$': '<rootDir>/__mocks__/blur.js',
   },
 };

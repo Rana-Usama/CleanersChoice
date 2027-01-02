@@ -397,6 +397,14 @@ export const executeWorkSessionOperation = async (
         timestamp: new Date(now), read: false,
       });
     }
+    // Team Time Clock: coworkers' "on shift" dot follows the employee's clock.
+    if (worker.role === "Employee" && (session.status === "active") !== (before?.status === "active")) {
+      tx.set(db.collection(TEAM_COLLECTIONS.companies).doc(worker.companyId)
+        .collection(TEAM_COLLECTIONS.roster).doc(uid), {
+        uid, name: String(user?.name || "").trim() || "Employee", role: "employee",
+        onShiftSince: session.status === "active" ? session.startedAt : null, updatedAt: now,
+      }, {merge: true});
+    }
     tx.set(receiptRef, {cleanerId: uid, requestHash: hash, result, createdAt: now});
     return result;
   });

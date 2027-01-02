@@ -62,6 +62,7 @@ const TeamHours = ({navigation}: any) => {
   const rows = teamHoursRows(summary, team.allEmployees);
   const loading = team.loading || (week.sessions === null && !week.error);
   const manage = () => navigation.navigate('Team');
+  const addEmployee = () => navigation.navigate('AddEmployee');
 
   const headline = [
     ...(isThisWeek
@@ -79,9 +80,9 @@ const TeamHours = ({navigation}: any) => {
       flat
       title="Team Hours"
       onBack={() => navigation.goBack()}
-      actionIcon="account-cog-outline"
-      actionLabel="Manage team"
-      onAction={manage}>
+      actionIcon="account-plus"
+      actionLabel="Add employee"
+      onAction={addEmployee}>
       <View style={[s.card, t.summary]}>
         <View style={t.weekRow}>
           <TouchableOpacity
@@ -132,6 +133,37 @@ const TeamHours = ({navigation}: any) => {
         </View>
       </View>
 
+      {/* Adding people stays one tap away once the team has started. */}
+      {!loading && rows.length ? (
+        <View style={t.actions}>
+          {(
+            [
+              ['Add employee', 'account-plus-outline', addEmployee],
+              ['Manage team', 'account-cog-outline', manage],
+            ] as const
+          ).map(([label, icon, onPress]) => (
+            <TouchableOpacity
+              key={label}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              activeOpacity={0.85}
+              onPress={onPress}
+              style={[s.card, t.action]}>
+              <View style={t.actionIcon}>
+                <MaterialCommunityIcons
+                  name={icon}
+                  size={18}
+                  color={Colors.gradient1}
+                />
+              </View>
+              <Text style={t.actionText} numberOfLines={1}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
       {loading ? (
         <ActivityIndicator color={Colors.gradient1} style={t.loader} />
       ) : null}
@@ -155,7 +187,7 @@ const TeamHours = ({navigation}: any) => {
           <WorkButton
             label="Add employee"
             icon="account-plus"
-            onPress={() => navigation.navigate('AddEmployee')}
+            onPress={addEmployee}
           />
         </View>
       ) : null}
@@ -229,6 +261,29 @@ const TeamHours = ({navigation}: any) => {
 export default TeamHours;
 
 const t = StyleSheet.create({
+  actions: {flexDirection: 'row', gap: 10},
+  action: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  actionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.blueBg200,
+  },
+  actionText: {
+    flexShrink: 1,
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    color: Colors.slateText,
+  },
   summary: {alignItems: 'center', gap: 4},
   weekRow: {flexDirection: 'row', alignItems: 'center', gap: 14},
   arrow: {

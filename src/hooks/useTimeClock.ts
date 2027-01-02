@@ -1,6 +1,6 @@
 import {useWorkSessions} from '../components/work/WorkSessionProvider';
 import {canStartWork} from '../utils/workSessionFlow';
-import {workWeekTotals} from '../utils/workWeek';
+import {startOfWorkDay, workWeekTotals} from '../utils/workWeek';
 import {useWorkTicker} from './useWorkTicker';
 import {useWorkWeekSessions} from './useWorkWeekSessions';
 
@@ -63,6 +63,14 @@ export const useTimeClock = () => {
     canClockIn,
     loadingTotals: week.sessions === null && !week.error,
     totals: workWeekTotals(sessions, now),
+    // Today's shifts, newest first (for the Clock screen's activity list).
+    todaySessions: sessions
+      .filter(
+        s =>
+          s.startedAt >= startOfWorkDay(now) &&
+          (s.status === 'active' || s.status === 'confirmed'),
+      )
+      .sort((a, b) => b.startedAt - a.startedAt),
     weekError: week.error,
   };
 };

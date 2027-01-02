@@ -20,6 +20,7 @@ const EMPLOYEE_APP_ROUTES = [
   'EmployeeHome',
   'EmployeeClock',
   'EmployeeHours',
+  'EmployeeCompany',
   'EmployeeProfile',
 ];
 

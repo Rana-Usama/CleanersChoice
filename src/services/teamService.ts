@@ -1,4 +1,13 @@
 import auth from '@react-native-firebase/auth';
+import type {ServiceType} from '../constants/serviceTypes';
+import {
+  BusinessDay,
+  CompanyPackage,
+  normalizeBusinessHours,
+  normalizeImages,
+  normalizePackages,
+  normalizeServiceTypes,
+} from '../utils/companyProfile';
 import firebase from '@react-native-firebase/app';
 import firestore from '@react-native-firebase/firestore';
 import type {
@@ -6,6 +15,7 @@ import type {
   CompanyInvite,
   CompanyMember,
   InvitePreview,
+  RosterEntry,
   TeamRequest,
   TeamResult,
 } from '../types/team';
@@ -238,3 +248,88 @@ export const subscribeTeamSessions = (
         ),
       onError,
     );
+
+// ── Employee: the company they work for ───────────────────────────────────
+/** Coworkers (active employees): name, join date and on-shift only. */
+export const subscribeRoster = (
+  companyId: string,
+  onData: (entries: RosterEntry[]) => void,
+  onError: OnError,
+): Unsubscribe =>
+  firestore()
+    .collection(TEAM_COLLECTIONS.companies)
+    .doc(companyId)
+    .collection(TEAM_COLLECTIONS.roster)
+    .onSnapshot(
+      snap =>
+        onData(
+          (snap?.docs ?? []).map(
+            doc => ({...doc.data(), uid: doc.id} as RosterEntry),
+          ),
+        ),
+      onError,
+    );
+
+export interface CompanyContact {
+  businessName: string | null;
+  city: string | null;
+  state: string | null;
+  ownerName: string | null;
+  ownerPhone: string | null;
+  ownerPhoto: string | null;
+  description: string;
+  services: ServiceType[];
+  packages: CompanyPackage[];
+  hours: BusinessDay[];
+  hasHours: boolean;
+  images: string[];
+}
+
+/**
+ * Business details for the employee's Company tab: the owner's listing
+ * (CleanerServices — readable by active members even while it is hidden from
+ * customers) and the owner's profile (Users).
+ */
+export const getCompanyContact = async (
+  ownerId: string,
+): Promise<CompanyContact> => {
+  const [service, owner] = await Promise.all([
+    firestore()
+      .collection('CleanerServices')
+      .doc(ownerId)
+      .get()
+      .catch(() => null),
+    firestore().collection('Users').doc(ownerId).get(),
+  ]);
+  const listing = service?.data() ?? {};
+  const user = owner.data() ?? {};
+  const hours = normalizeBusinessHours(listing.availability);
+  return {
+    businessName: listing.name ?? null,
+    city: listing.location?.city ?? null,
+    state: listing.location?.state ?? null,
+    ownerName: user.name ?? null,
+    ownerPhone: listing.phone || user.phone || null,
+    ownerPhoto: user.profile || listing.image || null,
+    description: String(listing.description ?? '').trim(),
+    services: normalizeServiceTypes(listing.type),
+    packages: normalizePackages(listing.packages),
+    hours,
+    hasHours: hours.some(day => day.hours),
+    images: normalizeImages(listing.serviceImages),
+  };
+};
+
+/** When the signed-in employee joined (their own member row). */
+export const getMyJoinedAt = async (
+  companyId: string,
+  uid: string,
+): Promise<number | null> => {
+  const member = await firestore()
+    .collection(TEAM_COLLECTIONS.companies)
+    .doc(companyId)
+    .collection(TEAM_COLLECTIONS.members)
+    .doc(uid)
+    .get();
+  return (member.data() as CompanyMember | undefined)?.joinedAt ?? null;
+};

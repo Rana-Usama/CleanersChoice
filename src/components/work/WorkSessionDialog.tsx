@@ -40,6 +40,7 @@ import {
   workIntervalError,
   workStopExplanation,
 } from '../../utils/workSessionEntry';
+import {BlurSheet} from '../ui/BlurSheet';
 
 const DANGER = '#B91C1C';
 const SUCCESS = '#047857';
@@ -448,276 +449,251 @@ export const WorkSessionDialog = ({
     const savedLength =
       (session.endedAt ?? session.autoStopAt) - session.startedAt;
     return (
-      <Modal
-        transparent
+      <BlurSheet
         visible
-        animationType="slide"
-        onRequestClose={() => {
-          if (!busy) {
-            onClose();
-          }
-        }}>
-        <KeyboardAvoidingView
-          style={[
-            styles.backdrop,
-            styles.bottomBackdrop,
-            {paddingTop: insets.top + 12},
-          ]}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={[styles.sheet, styles.bottomSheet]}>
-            <View style={workStyles.handle} />
-            <View style={workStyles.sheetHeader}>
+        onClose={onClose}
+        dismissible={!busy}
+        sheetStyle={styles.bottomSheet}>
+        <View style={workStyles.handle} />
+        <View style={workStyles.sheetHeader}>
+          <View style={workStyles.grow}>
+            <Text style={workStyles.sheetTitle}>{title}</Text>
+            <Text style={workStyles.sheetSubtitle} numberOfLines={1}>
+              {workSessionTitle(session)}
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Close work dialog"
+            disabled={busy}
+            hitSlop={5}
+            onPress={onClose}
+            style={c.close}>
+            <MaterialCommunityIcons
+              name="close"
+              size={18}
+              color={Colors.secondaryText}
+            />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          style={{flexShrink: 1}}
+          contentContainerStyle={c.body}
+          keyboardShouldPersistTaps="handled">
+          {discard ? (
+            <View style={c.discardCard}>
+              <View style={c.discardIcon}>
+                <MaterialCommunityIcons
+                  name="trash-can-outline"
+                  size={20}
+                  color={DANGER}
+                />
+              </View>
               <View style={workStyles.grow}>
-                <Text style={workStyles.sheetTitle}>{title}</Text>
-                <Text style={workStyles.sheetSubtitle} numberOfLines={1}>
-                  {workSessionTitle(session)}
+                <Text style={c.discardTitle}>Discard this record?</Text>
+                <Text style={c.discardText}>
+                  This will exclude all hours from this record
+                  {savedLength > 0
+                    ? ` (${formatWorkDuration(savedLength)})`
+                    : ''}
+                  . Its history is retained.
                 </Text>
               </View>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Close work dialog"
-                disabled={busy}
-                hitSlop={5}
-                onPress={onClose}
-                style={c.close}>
-                <MaterialCommunityIcons
-                  name="close"
-                  size={18}
-                  color={Colors.secondaryText}
-                />
-              </TouchableOpacity>
             </View>
-
-            <ScrollView
-              style={{flexShrink: 1}}
-              contentContainerStyle={c.body}
-              keyboardShouldPersistTaps="handled">
-              {discard ? (
-                <View style={c.discardCard}>
-                  <View style={c.discardIcon}>
-                    <MaterialCommunityIcons
-                      name="trash-can-outline"
-                      size={20}
-                      color={DANGER}
-                    />
-                  </View>
-                  <View style={workStyles.grow}>
-                    <Text style={c.discardTitle}>Discard this record?</Text>
-                    <Text style={c.discardText}>
-                      This will exclude all hours from this record
-                      {savedLength > 0
-                        ? ` (${formatWorkDuration(savedLength)})`
-                        : ''}
-                      . Its history is retained.
-                    </Text>
-                  </View>
-                </View>
-              ) : (
-                <>
-                  {editing ? (
-                    <View style={c.savedRow}>
-                      <Text style={c.label}>Currently saved</Text>
-                      <Text style={c.savedValue}>
-                        {localTime(session.startedAt)} –{' '}
-                        {session.endedAt === null
-                          ? 'Open'
-                          : localTime(session.endedAt)}
-                        {savedLength > 0
-                          ? ` · ${formatWorkDuration(savedLength)}`
-                          : ''}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={c.notice}>
-                      <MaterialCommunityIcons
-                        name="alert-circle-outline"
-                        size={16}
-                        color={Colors.amberDarkText}
-                      />
-                      <Text style={c.noticeText}>
-                        {session.source === 'manualCleaner'
-                          ? 'This manual record is pending. Confirm the actual times to count its hours.'
-                          : workStopExplanation(session.stopReason)}
-                      </Text>
-                    </View>
-                  )}
-
-                  {quick && (
-                    <View style={c.group}>
-                      <Text style={c.label}>Quick fill</Text>
-                      <View style={c.quickRow}>
-                        {[4, 6, 8].map(hours => {
-                          const times = quickWorkTimes(
-                            session,
-                            hours,
-                            Date.now(),
-                          );
-                          const chosen =
-                            !!times &&
-                            times.startedAt === startedAt &&
-                            times.endedAt === endedAt;
-                          return (
-                            <TouchableOpacity
-                              key={hours}
-                              accessibilityRole="button"
-                              accessibilityState={{
-                                selected: chosen,
-                                disabled: !times,
-                              }}
-                              activeOpacity={0.8}
-                              disabled={busy || pending || !times}
-                              onPress={() => {
-                                if (times) {
-                                  setStartedAt(times.startedAt);
-                                  setEndedAt(times.endedAt);
-                                }
-                              }}
-                              style={[
-                                c.quickChip,
-                                chosen && c.quickChipOn,
-                                !times && c.unavailable,
-                              ]}>
-                              <Text
-                                style={[c.quickText, chosen && c.quickTextOn]}>
-                                {hours}h
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  )}
-
-                  <ManualTimeFields
-                    value={{startedAt, endedAt, note}}
-                    disabled={busy || pending}
-                    now={Date.now()}
-                    maxAgeDays={
-                      session.timingConfig?.manualEntryMaxAgeDays ?? 7
-                    }
-                    onChange={value => {
-                      setStartedAt(value.startedAt);
-                      setEndedAt(value.endedAt);
-                      setNote(value.note);
-                    }}
-                  />
-
-                  {!editing && (
-                    <View style={c.ghostRow}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityState={{expanded: noteOpen}}
-                        activeOpacity={0.8}
-                        disabled={busy || pending}
-                        onPress={() => {
-                          if (noteOpen) {
-                            setNote('');
-                          }
-                          setNoteOpen(!noteOpen);
-                        }}
-                        style={[c.ghost, noteOpen && c.ghostOpen]}>
-                        <Text
-                          style={[c.ghostText, noteOpen && c.ghostTextOpen]}>
-                          {noteOpen ? '− Note' : '+ Note'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                  {showNote && (
-                    <View style={c.group}>
-                      <View style={c.labelRow}>
-                        <Text style={c.label}>
-                          {editing ? 'Reason for correction' : 'Note'}
-                        </Text>
-                        {editing && <Text style={c.required}>Required</Text>}
-                      </View>
-                      <TextInput
-                        accessibilityLabel={
-                          editing ? 'Reason for correction' : 'Note'
-                        }
-                        value={note}
-                        onChangeText={setNote}
-                        editable={!busy && !pending}
-                        maxLength={1000}
-                        multiline
-                        placeholder={
-                          editing
-                            ? 'e.g. Forgot to clock out on time'
-                            : 'Add context for this work'
-                        }
-                        placeholderTextColor={Colors.gray400}
-                        style={c.input}
-                      />
-                    </View>
-                  )}
-
-                  <View style={[c.rule, !!liveError && c.ruleFailed]}>
-                    <MaterialCommunityIcons
-                      name={liveError ? 'alert-circle-outline' : 'check'}
-                      size={16}
-                      color={liveError ? DANGER : SUCCESS}
-                    />
-                    <Text style={[c.ruleText, !!liveError && {color: DANGER}]}>
-                      {liveError || impact}
-                    </Text>
-                  </View>
-                </>
-              )}
-              {!!(validation || error) && (
-                <Text accessibilityRole="alert" style={c.errorText}>
-                  {validation || error}
-                </Text>
-              )}
-            </ScrollView>
-
-            <View
-              style={[c.footer, {paddingBottom: Math.max(insets.bottom, 20)}]}>
-              {pending ? (
-                <WorkButton
-                  label="Retry unfinished save"
-                  disabled={busy}
-                  onPress={onRetry}
-                  style={c.save}
-                />
-              ) : discard ? (
-                <View style={c.footerRow}>
-                  <WorkButton
-                    variant="ghost"
-                    label="Cancel"
-                    disabled={busy}
-                    onPress={onClose}
-                    style={workStyles.grow}
-                  />
-                  <WorkButton
-                    variant="danger"
-                    icon="trash-can-outline"
-                    label="Discard record"
-                    busy={busy}
-                    onPress={save}
-                    style={[c.save, c.footerPrimary]}
-                  />
-                </View>
-              ) : (
-                <>
-                  <WorkButton
-                    label={
-                      editing ? 'Save corrected times' : 'Confirm these times'
-                    }
-                    busy={busy}
-                    onPress={save}
-                    style={c.save}
-                  />
-                  <Text style={c.caption}>
-                    {editing
-                      ? 'Your previous times stay in this record’s history.'
-                      : 'Hours count as soon as you confirm.'}
+          ) : (
+            <>
+              {editing ? (
+                <View style={c.savedRow}>
+                  <Text style={c.label}>Currently saved</Text>
+                  <Text style={c.savedValue}>
+                    {localTime(session.startedAt)} –{' '}
+                    {session.endedAt === null
+                      ? 'Open'
+                      : localTime(session.endedAt)}
+                    {savedLength > 0
+                      ? ` · ${formatWorkDuration(savedLength)}`
+                      : ''}
                   </Text>
-                </>
+                </View>
+              ) : (
+                <View style={c.notice}>
+                  <MaterialCommunityIcons
+                    name="alert-circle-outline"
+                    size={16}
+                    color={Colors.amberDarkText}
+                  />
+                  <Text style={c.noticeText}>
+                    {session.source === 'manualCleaner'
+                      ? 'This manual record is pending. Confirm the actual times to count its hours.'
+                      : workStopExplanation(session.stopReason)}
+                  </Text>
+                </View>
               )}
+
+              {quick && (
+                <View style={c.group}>
+                  <Text style={c.label}>Quick fill</Text>
+                  <View style={c.quickRow}>
+                    {[4, 6, 8].map(hours => {
+                      const times = quickWorkTimes(session, hours, Date.now());
+                      const chosen =
+                        !!times &&
+                        times.startedAt === startedAt &&
+                        times.endedAt === endedAt;
+                      return (
+                        <TouchableOpacity
+                          key={hours}
+                          accessibilityRole="button"
+                          accessibilityState={{
+                            selected: chosen,
+                            disabled: !times,
+                          }}
+                          activeOpacity={0.8}
+                          disabled={busy || pending || !times}
+                          onPress={() => {
+                            if (times) {
+                              setStartedAt(times.startedAt);
+                              setEndedAt(times.endedAt);
+                            }
+                          }}
+                          style={[
+                            c.quickChip,
+                            chosen && c.quickChipOn,
+                            !times && c.unavailable,
+                          ]}>
+                          <Text style={[c.quickText, chosen && c.quickTextOn]}>
+                            {hours}h
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              <ManualTimeFields
+                value={{startedAt, endedAt, note}}
+                disabled={busy || pending}
+                now={Date.now()}
+                maxAgeDays={session.timingConfig?.manualEntryMaxAgeDays ?? 7}
+                onChange={value => {
+                  setStartedAt(value.startedAt);
+                  setEndedAt(value.endedAt);
+                  setNote(value.note);
+                }}
+              />
+
+              {!editing && (
+                <View style={c.ghostRow}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{expanded: noteOpen}}
+                    activeOpacity={0.8}
+                    disabled={busy || pending}
+                    onPress={() => {
+                      if (noteOpen) {
+                        setNote('');
+                      }
+                      setNoteOpen(!noteOpen);
+                    }}
+                    style={[c.ghost, noteOpen && c.ghostOpen]}>
+                    <Text style={[c.ghostText, noteOpen && c.ghostTextOpen]}>
+                      {noteOpen ? '− Note' : '+ Note'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {showNote && (
+                <View style={c.group}>
+                  <View style={c.labelRow}>
+                    <Text style={c.label}>
+                      {editing ? 'Reason for correction' : 'Note'}
+                    </Text>
+                    {editing && <Text style={c.required}>Required</Text>}
+                  </View>
+                  <TextInput
+                    accessibilityLabel={
+                      editing ? 'Reason for correction' : 'Note'
+                    }
+                    value={note}
+                    onChangeText={setNote}
+                    editable={!busy && !pending}
+                    maxLength={1000}
+                    multiline
+                    placeholder={
+                      editing
+                        ? 'e.g. Forgot to clock out on time'
+                        : 'Add context for this work'
+                    }
+                    placeholderTextColor={Colors.gray400}
+                    style={c.input}
+                  />
+                </View>
+              )}
+
+              <View style={[c.rule, !!liveError && c.ruleFailed]}>
+                <MaterialCommunityIcons
+                  name={liveError ? 'alert-circle-outline' : 'check'}
+                  size={16}
+                  color={liveError ? DANGER : SUCCESS}
+                />
+                <Text style={[c.ruleText, !!liveError && {color: DANGER}]}>
+                  {liveError || impact}
+                </Text>
+              </View>
+            </>
+          )}
+          {!!(validation || error) && (
+            <Text accessibilityRole="alert" style={c.errorText}>
+              {validation || error}
+            </Text>
+          )}
+        </ScrollView>
+
+        <View style={[c.footer, {paddingBottom: Math.max(insets.bottom, 20)}]}>
+          {pending ? (
+            <WorkButton
+              label="Retry unfinished save"
+              disabled={busy}
+              onPress={onRetry}
+              style={c.save}
+            />
+          ) : discard ? (
+            <View style={c.footerRow}>
+              <WorkButton
+                variant="ghost"
+                label="Cancel"
+                disabled={busy}
+                onPress={onClose}
+                style={workStyles.grow}
+              />
+              <WorkButton
+                variant="danger"
+                icon="trash-can-outline"
+                label="Discard record"
+                busy={busy}
+                onPress={save}
+                style={[c.save, c.footerPrimary]}
+              />
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          ) : (
+            <>
+              <WorkButton
+                label={editing ? 'Save corrected times' : 'Confirm these times'}
+                busy={busy}
+                onPress={save}
+                style={c.save}
+              />
+              <Text style={c.caption}>
+                {editing
+                  ? 'Your previous times stay in this record’s history.'
+                  : 'Hours count as soon as you confirm.'}
+              </Text>
+            </>
+          )}
+        </View>
+      </BlurSheet>
     );
   }
   return (
@@ -1140,11 +1116,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingBottom: 0,
   },
-  bottomSheet: {
-    maxHeight: '92%',
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  },
+  bottomSheet: {maxHeight: '92%'},
   close: {
     alignSelf: 'flex-end',
     marginRight: 12,

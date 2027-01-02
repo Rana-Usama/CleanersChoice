@@ -159,6 +159,15 @@ export type RootStackParamList = {
   TeamEntryEditor: TeamEntryEditorParams;
 };
 
+// Sheet screens draw their own blurred backdrop and spring up (BlurSheet);
+// the navigator must not slide the whole screen in as well.
+const SHEET_ROUTE = {
+  presentation: 'transparentModal' as const,
+  animation: 'none' as const,
+  gestureEnabled: false,
+  contentStyle: {backgroundColor: 'transparent'},
+};
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const StackNavigator: React.FC = () => {
@@ -350,16 +359,16 @@ const StackNavigator: React.FC = () => {
           <Stack.Screen name="WorkTracking" component={WorkTracking} />
           <Stack.Screen name="WorkHours" component={WorkHours} />
           <Stack.Screen name="ManualWorkEntry" component={ManualWorkEntry}
-            options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
+            options={SHEET_ROUTE} />
           <Stack.Screen name="WorkSessionDetails" component={WorkSessionDetails} />
           {/* Team Time Clock — owner side */}
           <Stack.Screen name="Team" component={Team} />
           <Stack.Screen name="TeamHours" component={TeamHours} />
           <Stack.Screen name="TeamMemberHours" component={TeamMemberHours} />
           <Stack.Screen name="TeamEntryEditor" component={TeamEntryEditor}
-            options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
+            options={SHEET_ROUTE} />
           <Stack.Screen name="AddEmployee" component={AddEmployee}
-            options={{presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: {backgroundColor: 'transparent'}}} />
+            options={SHEET_ROUTE} />
           <Stack.Screen
             name="CleanerIntroVideo"
             component={CleanerIntroVideo}

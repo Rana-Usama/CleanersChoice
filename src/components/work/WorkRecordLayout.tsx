@@ -14,6 +14,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors} from '../../constants/Themes';
 import {workStyles as s} from './workTheme';
+import {BlurSheet, useSheetRoute} from '../ui/BlurSheet';
 
 /** Header and cards share a scroll surface, so the header inset never clips a card. */
 export const WorkRecordLayout = ({
@@ -57,6 +58,8 @@ export const WorkRecordLayout = ({
 }) => {
   const compact = flat || sheet || !!hero;
   const insets = useSafeAreaInsets();
+  // Route sheets animate out before the screen is removed.
+  const route = useSheetRoute();
   const control = (
     icon: string,
     label: string,
@@ -170,15 +173,18 @@ export const WorkRecordLayout = ({
     </>
   );
   if (sheet) {
-    // The whole screen avoids the keyboard, so the sheet rises above it and
-    // shrinks to the space left; padding inside a height-capped sheet only
-    // squeezed the form and left the last field under the keyboard.
+    // BlurSheet avoids the keyboard for the whole screen, so the sheet rises
+    // above it and shrinks to the space left; padding inside a height-capped
+    // sheet only squeezed the form and left the last field under the keyboard.
     return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[s.safe, s.sheetBackdrop, {paddingTop: insets.top + 12}]}>
-        <View style={s.sheet}>{body}</View>
-      </KeyboardAvoidingView>
+      <BlurSheet
+        inline
+        visible={route.visible}
+        onHidden={route.onHidden}
+        onClose={onBack}
+        sheetStyle={s.sheet}>
+        {body}
+      </BlurSheet>
     );
   }
   return (

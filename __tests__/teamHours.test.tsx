@@ -166,7 +166,10 @@ describe('Dashboard Team card destination', () => {
     let renderer: Renderer.ReactTestRenderer;
     const tap = async () => {
       await act(async () => {
-        renderer.root.findByType(TouchableOpacity).props.onPress();
+        renderer.root
+          .findAllByType(TouchableOpacity)
+          .find(node => node.props.accessibilityLabel === 'Team')!
+          .props.onPress();
       });
     };
     mockNavigate.mockReset();
@@ -183,5 +186,35 @@ describe('Dashboard Team card destination', () => {
     });
     await tap();
     expect(mockNavigate).toHaveBeenLastCalledWith('TeamHours');
+  });
+});
+
+describe('Dashboard Team card: adding people', () => {
+  const addButton = (renderer: Renderer.ReactTestRenderer) =>
+    renderer.root
+      .findAllByType(TouchableOpacity)
+      .find(node => node.props.accessibilityLabel === 'Add employee');
+
+  it('keeps "Add" one tap away once the team has started', async () => {
+    let renderer!: Renderer.ReactTestRenderer;
+    mockNavigate.mockReset();
+    mockWeek = {sessions: [running('j2', 'jess', NOW - HOUR)], error: ''};
+    mockTeam = {employees: [{uid: 'jess'}], invites: [], loading: false};
+    await act(async () => {
+      renderer = Renderer.create(<TeamDashboardCard />);
+    });
+    await act(async () => {
+      addButton(renderer)!.props.onPress();
+    });
+    expect(mockNavigate).toHaveBeenCalledWith('AddEmployee');
+  });
+
+  it('has no separate Add before the first employee (the card itself adds)', async () => {
+    let renderer!: Renderer.ReactTestRenderer;
+    mockTeam = {employees: [], invites: [], loading: false};
+    await act(async () => {
+      renderer = Renderer.create(<TeamDashboardCard />);
+    });
+    expect(addButton(renderer)).toBeUndefined();
   });
 });

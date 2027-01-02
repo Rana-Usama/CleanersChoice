@@ -353,3 +353,27 @@ it('records the invite name and notifies the owner, flagging a code used by some
     'Jessica Lee joined your team.',
   );
 });
+
+describe('team roster (what coworkers see)', () => {
+  it('adds a roster entry on join with name and date only, and removes it on remove or leave', async () => {
+    await run('jess', {action: 'acceptInvite', code: (await invite()).code});
+    expect(doc('Companies/owner/Roster/jess')).toEqual({
+      uid: 'jess',
+      name: 'Jessica Lee',
+      role: 'employee',
+      joinedAt: NOW,
+      onShiftSince: null,
+      updatedAt: NOW,
+    });
+    await run('owner', {action: 'removeEmployee', memberId: 'jess'});
+    expect(doc('Companies/owner/Roster/jess')).toBeUndefined();
+
+    await run('sam', {
+      action: 'acceptInvite',
+      code: (await invite('Sam')).code,
+    });
+    expect(doc('Companies/owner/Roster/sam')).toBeDefined();
+    await run('sam', {action: 'leaveCompany'});
+    expect(doc('Companies/owner/Roster/sam')).toBeUndefined();
+  });
+});
